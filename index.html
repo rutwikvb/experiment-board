@@ -2412,7 +2412,12 @@ function endLaneDrag(){
   if (!d) return;
   document.body.classList.remove("rowdrag");
   d.row.classList.remove("lifted");
-  if (!d.moved){ paint(); return; }
+  /* A click that never moved must fall through to the name cell's own
+     click handler. Repainting here would replace that element on mouseup,
+     and the click would never be dispatched at all — which is exactly how
+     "clicking a track does nothing" happened. Nothing changed, so there is
+     nothing to repaint. */
+  if (!d.moved) return;
   laneDragged = true;                 // swallow the click this mouseup fires
   setTimeout(()=>{ laneDragged = false; }, 300);
 
