@@ -1632,6 +1632,28 @@ function taskLi(e, opts){
     txt.append(w);
   }
 
+  /* Dragging across the board takes whole days at a time. This takes one
+     task out of a day that holds several, and hands it to the same paste
+     mode: click any day, on any track, and it lands there with its note
+     and its highlight. */
+  const cut = document.createElement("button");
+  cut.className = "x"; cut.type = "button"; cut.textContent = "✂";
+  cut.title = "Cut this one — then click any day to drop it there";
+  cut.onclick = async () => {
+    clip = [{text:e.text, date:e.date, done:!!e.done,
+             note:e.note||"", hot:!!e.hot}];
+    clipCut = true;
+    keepClip();
+    const snap = {lane:e.lane, board:e.board, date:e.date, text:e.text,
+                  done:!!e.done, note:e.note||"", hot:!!e.hot,
+                  created:e.created, updated:e.updated};
+    if ($("cellDlg").open) $("cellDlg").close("cut");
+    await remove("entries", e.id);
+    pushUndo("Cut “"+e.text.slice(0,32)+(e.text.length>32?"…":"")+"”",
+             () => save("entries", e.id, snap));
+    intoPasteMode();
+  };
+
   const dup = document.createElement("button");
   dup.className = "x"; dup.type = "button"; dup.textContent = "⧉";
   dup.title = "Duplicate here — hold ⌥/Alt to put the copy on the next day";
@@ -1679,7 +1701,7 @@ function taskLi(e, opts){
                    : "Mark this the critical one for the day";
   hb.onclick = () => patch("entries", e.id, {hot: !e.hot, updated: Date.now()});
 
-  li.append(cb, body, hb, nb, dup, x);
+  li.append(cb, body, hb, nb, cut, dup, x);
   return li;
 }
 
@@ -1865,6 +1887,9 @@ function addEntry(text, laneId, date){
    between days exactly as they were. Esc gets you out of anything. */
 let gsel = null;                      // {lane, a, b} — two dates, either order
 let dragging = false, dragMoved = false, pasting = false;
+/* A cut is a move: once it lands, the board goes quiet again. A copy stays
+   loaded, so the same tasks can be dropped on several days. */
+let clipCut = false;
 let clip = [];
 try { clip = JSON.parse(localStorage.getItem("experiment-board-clip")) || []; }
 catch(e){ clip = []; }
@@ -1932,7 +1957,9 @@ function clearSel(){
 function copySel(){
   const items = selEntries();
   if (!items.length) return 0;
-  clip = items.map(e=>({text:e.text, date:e.date, done:!!e.done}));
+  clip = items.map(e=>({text:e.text, date:e.date, done:!!e.done,
+                        note:e.note||"", hot:!!e.hot}));
+  clipCut = false;
   keepClip();
   return items.length;
 }
@@ -1945,11 +1972,20 @@ function intoPasteMode(){
 function pasteAt(laneId, date){
   if (!clip.length) return 0;
   const base = clip.map(c=>c.date).sort()[0];
-  const ids = clip.map(c =>
-    addEntry(c.text, laneId, addDays(date, dayDiff(base, c.date))));
+  const ids = clip.map(c => {
+    const id = uuid();
+    save("entries", id, {
+      lane: laneId || "", board: curBoard,
+      date: addDays(date, dayDiff(base, c.date)),
+      text: c.text, done: false, note: c.note || "", hot: !!c.hot,
+      created: Date.now(), updated: Date.now()
+    });
+    return id;
+  });
   pushUndo("Pasted "+ids.length+" task"+(ids.length===1?"":"s")
-             +" into "+laneName(laneId)+" from "+short(date),
+             +" into "+(laneName(laneId) || "no track")+" from "+short(date),
            () => Promise.all(ids.map(id=>remove("entries", id))));
+  if (clipCut){ clip = []; clipCut = false; keepClip(); clearSel(); }
   return ids.length;
 }
 
@@ -1982,7 +2018,7 @@ $("selCopy").onclick = () => {
   toast("Copied "+n+" task"+(n===1?"":"s")+" — click a day to drop them");
   intoPasteMode();
 };
-$("selCut").onclick = () => { copySel(); dropSel(true); };
+$("selCut").onclick = () => { copySel(); clipCut = true; dropSel(true); };
 $("selDel").onclick = () => dropSel(false);
 $("selClear").onclick = clearSel;
 
