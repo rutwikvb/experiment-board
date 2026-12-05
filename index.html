@@ -1,0 +1,2847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Experiment board</title>
+<style>
+  :root{
+    --bg:#f6f6f4; --panel:#fff; --sunk:#fafaf8; --ink:#1b1a18; --muted:#6c6962;
+    --faint:#9b978f; --line:#e4e2dd; --accent:#3d6b45; --accent-soft:#e9f0ea;
+    --warm:#c08427; --stale:#b3542a; --r:10px; --lane:176px; --cell:40px;
+    --c1:rgba(93,145,92,.14);   --c2:rgba(84,126,186,.14);
+    --c3:rgba(142,108,186,.14); --c4:rgba(198,154,60,.17);
+    --c5:rgba(195,97,112,.14);  --c6:rgba(64,158,158,.14);
+    --c7:rgba(201,124,74,.15);  --c8:rgba(120,132,148,.16);
+    --f1:#e5484d; --f2:#e08c18; --f3:#9b6ef3; --f4:#3b82f6; --f5:#30a46c;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#151617; --panel:#1e2022; --sunk:#191b1d; --ink:#e9e7e3; --muted:#9b978f;
+      --faint:#6f6c66; --line:#2d3034; --accent:#7fb088; --accent-soft:#222b24;
+      --warm:#d9a85c; --stale:#e08a53;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#151617; --panel:#1e2022; --sunk:#191b1d; --ink:#e9e7e3; --muted:#9b978f;
+    --faint:#6f6c66; --line:#2d3034; --accent:#7fb088; --accent-soft:#222b24;
+    --warm:#d9a85c; --stale:#e08a53;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink)}
+  body{font:14.5px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+  .wrap{max-width:1400px;margin:0 auto;padding:20px 16px 90px}
+  button,input,textarea,select{font:inherit;color:inherit}
+  button{cursor:pointer}
+  .btn{border:1px solid var(--line);background:var(--panel);color:var(--muted);
+    border-radius:var(--r);padding:6px 11px;font-size:13px}
+  .btn:hover{color:var(--ink);border-color:var(--accent)}
+  .btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.pri:hover{color:#fff;filter:brightness(1.08)}
+  .btn.sm{padding:3px 8px;font-size:12px;border-radius:7px}
+
+  header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+  h1{font-size:20px;margin:0;letter-spacing:-.01em}
+  .sub{color:var(--muted);font-size:12.5px}
+  .spacer{flex:1}
+
+  .tabs{display:flex;gap:2px;align-items:flex-end;margin-bottom:14px;
+    border-bottom:1px solid var(--line);overflow-x:auto;padding-bottom:0}
+  .tabs .tab{border:1px solid transparent;border-bottom:0;background:none;
+    color:var(--muted);padding:8px 14px;border-radius:9px 9px 0 0;font-size:13.5px;
+    white-space:nowrap;display:flex;align-items:center;gap:7px;margin-bottom:-1px}
+  .tabs .tab:hover{color:var(--ink);background:var(--accent-soft)}
+  .tabs .tab.on{background:var(--panel);border-color:var(--line);color:var(--ink);
+    font-weight:600}
+  .tabs .tab .n{background:var(--accent);color:#fff;border-radius:999px;
+    font-size:10.5px;padding:1px 6px;font-weight:600}
+  .tabs .tab.on .n{background:var(--accent)}
+  .tabs .tab .gear{opacity:0;font-size:12px}
+  .tabs .tab.on .gear{opacity:.55}
+  .tabs .tab.on:hover .gear{opacity:1}
+  .tabs .plus{border:0;background:none;color:var(--faint);font-size:17px;
+    padding:6px 11px;margin-bottom:-1px}
+  .tabs .plus:hover{color:var(--accent)}
+  .stats{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:14px}
+  .stat{flex:1 1 120px;background:var(--panel);border:1px solid var(--line);
+    border-radius:var(--r);padding:9px 12px}
+  .stat b{display:block;font-size:19px;font-weight:600;letter-spacing:-.02em;line-height:1.25}
+  .stat span{color:var(--muted);font-size:11.5px}
+  .stat.alert b{color:var(--stale)}
+
+  .cols{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:16px;align-items:start}
+  @media (max-width:980px){.cols{grid-template-columns:minmax(0,1fr)}}
+
+  .board{background:var(--panel);border:1px solid var(--line);
+    border-radius:var(--r);overflow:hidden}
+  .boardbar{display:flex;gap:8px;align-items:center;padding:9px 12px;
+    border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .scroll{overflow-x:auto;overflow-y:visible}
+  .grid{min-width:max-content}
+  .hrow{display:flex;position:sticky;top:0;z-index:3;background:var(--panel);
+    border-bottom:1px solid var(--line)}
+  .hrow .pad{position:sticky;left:0;z-index:4;width:var(--lane);min-width:var(--lane);
+    background:var(--panel);border-right:1px solid var(--line)}
+  .hd{width:var(--cell);min-width:var(--cell);text-align:center;padding:5px 0;
+    font-size:10.5px;color:var(--faint);line-height:1.3}
+  .hd b{display:block;font-size:12px;color:var(--ink);font-weight:600}
+  .hd.wk{background:var(--sunk)}
+  .hd.today{background:var(--accent-soft)}
+  .hd.today b{color:var(--accent)}
+
+  .row{display:flex;border-top:1px solid var(--line)}
+  .row:first-child{border-top:0}
+  .lane{position:sticky;left:0;z-index:2;width:var(--lane);min-width:var(--lane);
+    background:var(--panel);border-right:1px solid var(--line);padding:6px 9px;
+    display:flex;flex-direction:column;gap:1px;cursor:pointer}
+  .row:hover .lane{background:var(--accent-soft)}
+  .lane .n{font-size:12.5px;line-height:1.3;display:flex;gap:5px;align-items:baseline}
+  .lane .m{font-size:10.5px;color:var(--faint)}
+  .dot{width:6px;height:6px;border-radius:50%;flex:none;margin-top:5px}
+  .st-active .dot{background:var(--accent)}
+  .st-warm .dot{background:var(--warm)}
+  .st-stalled .dot{background:var(--stale)}
+  .st-stalled .n{color:var(--stale)}
+  .st-none .dot{background:var(--line)}
+  .st-complete .dot{background:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+  .st-complete .n span:not(.dot):not(.sum){color:var(--faint)}
+  .row.st-complete .cell{opacity:.62}
+  .st-planned .dot{background:transparent;box-shadow:inset 0 0 0 1.5px var(--accent)}
+
+  .cell{width:var(--cell);min-width:var(--cell);border-right:1px solid var(--line);
+    padding:3px;display:flex;flex-direction:column;gap:2px;cursor:pointer;
+    min-height:36px}
+  .cell.wk{background:var(--sunk)}
+  .cell.today{box-shadow:inset 0 0 0 1px var(--accent)}
+  .cell:hover{background:var(--accent-soft)}
+  .cell.sel{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+  .cell.sel.today{box-shadow:inset 0 0 0 2px var(--accent)}
+  body.pasting .cell{cursor:copy}
+  body.pasting .cell:hover{background:var(--accent-soft);
+    box-shadow:inset 0 0 0 2px var(--accent)}
+  body.picking{user-select:none;-webkit-user-select:none}
+  .pip{height:7px;border-radius:2px;background:var(--accent)}
+  .pip.done{background:var(--line)}
+  .pip.over{background:var(--stale)}
+  .more{font-size:9px;color:var(--faint);text-align:center}
+
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);
+    padding:13px 15px;margin-bottom:12px}
+  .box h3{font-size:11.5px;margin:0 0 9px;text-transform:uppercase;
+    letter-spacing:.06em;color:var(--muted);display:flex;align-items:center;gap:7px}
+  .box h3 .c{margin-left:auto;color:var(--faint);font-size:11px;letter-spacing:0}
+  ul{margin:0;padding:0;list-style:none}
+  .t{display:flex;gap:8px;padding:6px 0;align-items:flex-start}
+  .t+.t{border-top:1px solid var(--line)}
+  .t input[type=checkbox]{margin-top:3px;flex:none;width:15px;height:15px;
+    accent-color:var(--accent);cursor:pointer}
+  .t .txt{flex:1;min-width:0;word-wrap:break-word;cursor:text}
+  .t.done .txt{text-decoration:line-through;color:var(--faint)}
+  .t .lane-tag{font-size:10px;color:var(--muted);border:1px solid var(--line);
+    padding:0 5px;border-radius:999px;margin-left:5px;white-space:nowrap}
+  .t .when{font-size:10.5px;color:var(--stale);margin-left:5px;white-space:nowrap}
+  .t .x{opacity:0;border:0;background:none;color:var(--faint);padding:0 3px;flex:none}
+  .t:hover .x{opacity:1}
+  .t .x:hover{color:var(--stale)}
+
+  .t .body{flex:1;min-width:0}
+  .t .note{font-size:11.5px;color:var(--muted);white-space:pre-wrap;
+    margin-top:4px;border-left:2px solid var(--line);padding-left:8px;
+    cursor:text}
+  .t .note:hover{border-left-color:var(--accent)}
+  .t .nb{opacity:0;border:0;background:none;color:var(--faint);padding:0 3px;flex:none}
+  .t .nb.has{opacity:1;color:var(--accent)}
+  .t:hover .nb{opacity:1}
+  .pip{position:relative}
+  .pip.noted::after{content:"";position:absolute;right:1px;top:1px;bottom:1px;
+    width:2px;background:var(--bg);border-radius:1px;opacity:.9}
+  .lane .sum{opacity:0;border:1px solid var(--line);background:var(--panel);
+    color:var(--muted);border-radius:999px;font-size:10px;padding:1px 7px;
+    margin-left:auto;flex:none}
+  .row:hover .lane .sum{opacity:1}
+  .lane .sum:hover{border-color:var(--accent);color:var(--accent)}
+  .timeline{max-height:34vh;overflow:auto;border:1px solid var(--line);
+    border-radius:10px;padding:4px 11px 9px;background:var(--sunk);
+    font-size:12.5px}
+  .timeline .d{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;
+    color:var(--muted);padding:9px 0 2px}
+  .timeline .e{padding:2px 0 2px 2px}
+  .timeline .e.done{color:var(--faint)}
+  .timeline .nt{color:var(--muted);border-left:2px solid var(--line);
+    padding:1px 0 1px 8px;margin:2px 0 4px 14px;white-space:pre-wrap}
+  .timeline .none{color:var(--faint);padding:8px 0}
+  .lane-tag.none{color:var(--faint);border-style:dashed}
+  button.lane-tag{cursor:pointer}
+  button.lane-tag:hover{border-color:var(--accent);color:var(--accent)}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+  .chip{border:1px solid var(--line);background:var(--panel);color:var(--muted);
+    border-radius:999px;padding:4px 10px;font-size:11.5px;white-space:nowrap}
+  .chip:hover{border-color:var(--accent)}
+  .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .chip.sm{padding:3px 8px;font-size:10.5px}
+  .seg{display:flex;gap:0;margin-top:4px}
+  .seg button{border:1px solid var(--line);background:var(--panel);color:var(--muted);
+    padding:5px 12px;font-size:12px}
+  .seg button:first-child{border-radius:8px 0 0 8px}
+  .seg button:last-child{border-radius:0 8px 8px 0;border-left:0}
+  .seg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .repprev{font-size:12px;color:var(--muted);background:var(--sunk);
+    border:1px solid var(--line);border-radius:9px;padding:9px 11px;margin-top:10px;
+    line-height:1.5}
+  .repprev b{color:var(--ink)}
+  .sup-done{text-decoration:line-through;color:var(--faint)}
+  .flag{width:9px;height:9px;border-radius:50%;flex:none;margin-top:3px;padding:0;
+    border:0;background:transparent;cursor:pointer;opacity:0;transition:opacity .12s;
+    box-shadow:inset 0 0 0 1.5px var(--line)}
+  .row:hover .flag{opacity:1}
+  .flag.set{opacity:1;width:10px;height:10px;margin-top:2.5px;
+    box-shadow:0 0 0 2px var(--panel)}
+  .tagdot{display:inline-block;width:6px;height:6px;border-radius:50%;
+    margin-right:4px;vertical-align:1px}
+  .peek{position:fixed;z-index:70;pointer-events:none;background:var(--panel);
+    border:1px solid var(--line);border-radius:11px;padding:9px 11px;
+    max-width:310px;min-width:150px;font-size:12.5px;line-height:1.45;
+    box-shadow:0 14px 34px rgba(0,0,0,.22)}
+  .peek h4{margin:0 0 7px;font-size:11px;font-weight:600;color:var(--faint);
+    text-transform:uppercase;letter-spacing:.04em}
+  .peek ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px}
+  .peek li{display:flex;gap:7px;align-items:flex-start}
+  .peek li i{width:6px;height:6px;border-radius:50%;background:var(--accent);
+    flex:none;margin-top:6px}
+  .peek li i.done{background:var(--line)}
+  .peek li i.over{background:var(--stale)}
+  .peek .dn{color:var(--faint);text-decoration:line-through}
+  .peek .nt{display:block;color:var(--muted);font-size:11.5px;margin-top:3px;
+    white-space:pre-wrap}
+  .peek .tail{color:var(--faint);margin-top:7px;font-size:11.5px}
+  .pop{position:fixed;z-index:80;background:var(--panel);border:1px solid var(--line);
+    border-radius:11px;padding:5px;min-width:208px;
+    box-shadow:0 14px 34px rgba(0,0,0,.22)}
+  .pop .ph{font-size:11px;color:var(--faint);padding:5px 9px 6px;
+    text-transform:uppercase;letter-spacing:.04em}
+  .pop button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;
+    background:none;border:0;padding:7px 9px;border-radius:8px;font:inherit;
+    font-size:13px;color:var(--ink);cursor:pointer}
+  .pop button:hover{background:var(--accent-soft)}
+  .pop button.on{font-weight:600}
+  .pop i{width:9px;height:9px;border-radius:50%;flex:none;
+    box-shadow:inset 0 0 0 1.5px var(--line)}
+  .swatch{width:30px;height:24px;border-radius:7px;border:1px solid var(--line);
+    background-color:var(--panel);padding:0}
+  .swatch.on{outline:2px solid var(--accent);outline-offset:1px}
+  .swatch.none{position:relative}
+  .swatch.none::after{content:"";position:absolute;left:4px;right:4px;top:50%;
+    height:1px;background:var(--faint);transform:rotate(-20deg)}
+  .add{display:flex;gap:6px;margin-top:9px}
+  .add input,.add select{flex:1;min-width:0;padding:7px 9px;border:1px solid var(--line);
+    border-radius:8px;background:var(--sunk)}
+  .add input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+
+  dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);
+    color:var(--ink);padding:0;max-width:520px;width:calc(100% - 32px);
+    box-shadow:0 20px 60px rgba(0,0,0,.28)}
+  dialog::backdrop{background:rgba(0,0,0,.45)}
+  .dlg{padding:18px 20px 20px}
+  .dlg h2{font-size:16px;margin:0 0 3px}
+  .dlg .sub{margin-bottom:12px}
+  .dlg textarea{width:100%;min-height:62px;padding:8px 10px;border:1px solid var(--line);
+    border-radius:8px;background:var(--sunk);resize:vertical}
+  .dlg .foot{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+  .dlg .foot .spacer{flex:1}
+  .field{margin-bottom:10px}
+  .field label{display:block;font-size:11.5px;color:var(--muted);margin-bottom:3px;
+    text-transform:uppercase;letter-spacing:.05em}
+  .field input,.field select,.field textarea{width:100%;padding:7px 9px;
+    border:1px solid var(--line);border-radius:8px;background:var(--sunk)}
+  .protobar{display:flex;flex-wrap:wrap;gap:6px}
+  .protobar .p{border:1px solid var(--line);background:var(--sunk);color:var(--ink);
+    border-radius:999px;padding:5px 11px;font-size:12.5px;white-space:nowrap}
+  .protobar .p:hover{border-color:var(--accent);background:var(--accent-soft)}
+  .protobar .p span{color:var(--faint);font-size:11px;margin-left:4px}
+  .protobar .none{color:var(--faint);font-size:12.5px;padding:5px 0}
+  .plist{max-height:190px;overflow:auto;border:1px solid var(--line);
+    border-radius:8px;margin-bottom:10px}
+  .plist .pi{display:flex;gap:8px;align-items:center;padding:7px 10px;cursor:pointer}
+  .plist .pi+.pi{border-top:1px solid var(--line)}
+  .plist .pi:hover{background:var(--accent-soft)}
+  .plist .pi.on{background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent)}
+  .plist .pi .nm{flex:1;min-width:0;font-size:13px}
+  .plist .pi .ct{color:var(--faint);font-size:11.5px;white-space:nowrap}
+  .steps{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+  .step{display:flex;gap:6px;align-items:center}
+  .step input[type=number]{width:72px;flex:none}
+  .step input[type=text]{flex:1;min-width:0}
+
+  .selbar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(140%);
+    background:var(--ink);color:var(--bg);border-radius:999px;padding:9px 10px 9px 18px;
+    display:flex;align-items:center;gap:8px;z-index:41;font-size:13.5px;
+    box-shadow:0 10px 30px rgba(0,0,0,.3);transition:transform .22s ease}
+  .selbar.on{transform:translateX(-50%) translateY(0)}
+  .selbar .m{margin-right:4px;white-space:nowrap}
+  .selbar button{border:0;border-radius:999px;padding:5px 13px;font-size:13px;
+    background:var(--bg);color:var(--ink);flex:none;font-weight:600}
+  .selbar button:hover{filter:brightness(.94)}
+  .selbar button.warn:hover{background:var(--stale);color:#fff}
+  .selbar.on ~ .toast{bottom:76px}
+  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(140%);
+    background:var(--ink);color:var(--bg);border-radius:999px;padding:9px 10px 9px 18px;
+    display:flex;align-items:center;gap:12px;z-index:40;font-size:13.5px;
+    box-shadow:0 10px 30px rgba(0,0,0,.3);transition:transform .22s ease;
+    max-width:min(560px,calc(100% - 32px))}
+  .toast.on{transform:translateX(-50%) translateY(0)}
+  .toast .m{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .toast button{border:0;border-radius:999px;padding:5px 13px;font-size:13px;
+    background:var(--bg);color:var(--ink);flex:none;font-weight:600}
+  .toast button:hover{filter:brightness(.94)}
+  .toast.bad{background:var(--stale);color:#fff}
+  .toast.bad button{background:#fff;color:var(--stale)}
+  .help{margin:0 0 10px;padding-left:20px;color:var(--ink)}
+  .help li{padding:3px 0}
+  .help li::before{content:none}
+  .msg{padding:36px 18px;text-align:center;color:var(--muted)}
+  .msg h2{font-size:16px;margin:0 0 6px;color:var(--ink)}
+  footer{margin-top:22px;color:var(--faint);font-size:11.5px;text-align:center}
+  .hide{display:none !important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Experiment board</h1>
+    <span class="sub" id="span"></span>
+    <span class="spacer"></span>
+    <button class="btn" id="tplBtn">Protocols</button>
+    <button class="btn" id="recBtn">Full record</button>
+    <button class="btn" id="exportBtn">Copy as TSV</button>
+    <button class="btn" id="fileBtn">Save to a file…</button>
+    <button class="btn" id="backupBtn">Back up</button>
+    <button class="btn" id="restoreBtn">Restore</button>
+    <input type="file" id="restoreFile" accept="application/json,.json" class="hide">
+    <button class="btn" id="themeBtn">Dark / light</button>
+  </header>
+
+  <div id="gate" class="box msg">
+    <h2>Loading…</h2>
+    <p class="sub">Reading your board from this browser.</p>
+  </div>
+
+  <div id="app" class="hide">
+    <div class="tabs" id="tabs"></div>
+    <div class="box hide" id="welcome">
+      <h3>Getting started</h3>
+      <ol class="help">
+        <li><b>Add a track</b> for each experiment you have running — the
+          <b>+ track</b> button above the grid. One row per experiment.</li>
+        <li><b>Click any cell</b> — a track on a day — to write what happened
+          or what needs doing. Use the box on the right for today's tasks.</li>
+        <li><b>Save a protocol</b> under <b>Protocols</b> for anything
+          multi-day. After that, one click from a cell drops the whole chain
+          of steps onto that track.</li>
+        <li><b>Tabs at the top</b> are separate projects, each with its own
+          tracks and tasks.</li>
+      </ol>
+      <p class="sub">Everything is saved in this browser only. Use
+        <b>Back up</b> now and then — clearing site data wipes the board, and
+        another computer won't see it.</p>
+    </div>
+    <div class="stats" id="stats"></div>
+
+    <div class="cols">
+      <div class="board">
+        <div class="boardbar">
+          <button class="btn sm" id="prev">‹ earlier</button>
+          <button class="btn sm" id="today">Today</button>
+          <button class="btn sm" id="next">later ›</button>
+          <span class="sub" id="range"></span>
+          <span class="spacer"></span>
+          <label class="sub" style="display:flex;gap:5px;align-items:center">
+            <input type="checkbox" id="hideQuiet"> hide quiet tracks
+          </label>
+          <button class="btn sm" id="addLane">+ track</button>
+        </div>
+        <div class="scroll" id="scroll">
+          <div class="grid" id="grid"></div>
+        </div>
+      </div>
+
+      <aside>
+        <div class="box">
+          <h3>Today <span class="c" id="todayDate"></span></h3>
+          <ul id="todayList"></ul>
+          <div class="add">
+            <input id="quickText" placeholder="Add a task for today…">
+            <select id="quickLane" style="flex:0 0 108px"></select>
+          </div>
+          <div class="add">
+            <button class="btn pri" id="quickAdd" style="flex:1">Add</button>
+            <button class="btn" id="repeatBtn" style="flex:0 0 86px">Repeat…</button>
+          </div>
+        </div>
+
+        <div class="box" id="supBox">
+          <h3>To order &amp; sort out <span class="c" id="supCount"></span></h3>
+          <ul id="supList"></ul>
+          <div class="add">
+            <input id="supText" placeholder="Reagent, strain, anything else…">
+            <button class="btn pri" id="supAdd" style="flex:0 0 58px">Add</button>
+          </div>
+          <div class="add hide" id="supClearWrap">
+            <button class="btn" id="supClear" style="flex:1">Clear the ticked ones</button>
+          </div>
+        </div>
+
+        <div class="box" id="carryBox">
+          <h3>Unfinished <span class="c" id="carryCount"></span></h3>
+          <ul id="carryList"></ul>
+          <div class="add">
+            <button class="btn" id="carryAll" style="flex:1">Move all to today</button>
+          </div>
+        </div>
+
+        <div class="box" id="stalledBox">
+          <h3>Nothing for 8+ days</h3>
+          <ul id="stalledList"></ul>
+        </div>
+      </aside>
+    </div>
+
+    <footer id="foot"></footer>
+  </div>
+</div>
+
+<div class="selbar" id="selBar">
+  <span class="m" id="selMsg"></span>
+  <button type="button" id="selCopy">Copy</button>
+  <button type="button" id="selCut">Cut</button>
+  <button type="button" id="selDel" class="warn">Delete</button>
+  <button type="button" id="selClear">Done</button>
+</div>
+
+<div class="toast" id="toast">
+  <span class="m" id="toastMsg"></span>
+  <button type="button" id="toastBtn">Undo</button>
+</div>
+
+<!-- confirm before anything irreversible -->
+<dialog id="askDlg"><form method="dialog" class="dlg">
+  <h2 id="askTitle">Are you sure?</h2>
+  <div class="sub" id="askBody"></div>
+  <div class="foot">
+    <button class="btn pri" id="askYes" value="yes">Delete</button>
+    <span class="spacer"></span>
+    <button class="btn" value="no" autofocus>Keep it</button>
+  </div>
+</form></dialog>
+
+<!-- cell editor -->
+<dialog id="cellDlg"><form method="dialog" class="dlg">
+  <h2 id="cellTitle">Entry</h2>
+  <div class="sub" id="cellSub"></div>
+  <ul id="cellList"></ul>
+  <div class="field" style="margin-top:10px">
+    <label>Add</label>
+    <textarea id="cellText" placeholder="What happened, or what needs doing…"></textarea>
+  </div>
+  <div class="field" id="cellProtoWrap">
+    <label>Insert a protocol from this day</label>
+    <div class="protobar" id="cellProto"></div>
+  </div>
+  <div class="foot">
+    <button class="btn pri" id="cellSave" value="save">Add entry</button>
+    <button class="btn" id="cellRepeat" type="button">Repeat…</button>
+    <span class="spacer"></span>
+    <button class="btn" value="cancel">Close</button>
+  </div>
+</form></dialog>
+
+<!-- the write-up for one track -->
+<dialog id="sumDlg"><form method="dialog" class="dlg">
+  <h2 id="sumTitle">Write-up</h2>
+  <div class="sub" id="sumSub"></div>
+  <div class="field" style="margin-top:10px">
+    <label>What came of it</label>
+    <textarea id="sumText" placeholder="Outcome, what worked, what to change next time…"></textarea>
+  </div>
+  <div class="field">
+    <label>The run, day by day</label>
+    <div class="timeline" id="sumTimeline"></div>
+  </div>
+  <div class="foot">
+    <button class="btn pri" id="sumSave" value="save">Save write-up</button>
+    <button class="btn" id="sumDone" type="button">Mark complete</button>
+    <button class="btn" id="sumCopy" type="button">Copy it all</button>
+    <span class="spacer"></span>
+    <button class="btn" value="cancel">Close</button>
+  </div>
+</form></dialog>
+
+<!-- the whole board, written out as plain text you can paste anywhere -->
+<dialog id="recDlg"><form method="dialog" class="dlg">
+  <h2>Full record</h2>
+  <div class="sub" id="recSub"></div>
+  <div class="field" style="margin-top:10px">
+    <label>Shape</label>
+    <div class="seg" id="recMode">
+      <button type="button" data-m="read" class="on">Readable</button>
+      <button type="button" data-m="tsv">Spreadsheet</button>
+    </div>
+  </div>
+  <div class="field">
+    <label id="recLbl">Every project, every track, every task</label>
+    <textarea id="recText" spellcheck="false" readonly
+      style="min-height:320px;font-family:ui-monospace,Menlo,Consolas,monospace;
+             font-size:12px;white-space:pre"></textarea>
+  </div>
+  <div class="foot">
+    <button class="btn pri" id="recCopy" type="button">Copy it all</button>
+    <button class="btn" id="recSave" type="button">Download file</button>
+    <span class="spacer"></span>
+    <button class="btn" value="cancel">Close</button>
+  </div>
+</form></dialog>
+
+<!-- a task, or a whole protocol, on a pattern of days -->
+<dialog id="repDlg"><form method="dialog" class="dlg">
+  <h2>Repeat</h2>
+  <div class="sub">Pick the days, pick the months. The same thing lands on every
+    date that matches — this week, or next April.</div>
+
+  <div class="field" style="margin-top:12px">
+    <label>What goes on each date</label>
+    <div class="seg" id="repWhat">
+      <button type="button" data-what="task" class="on">A task</button>
+      <button type="button" data-what="proto">A protocol</button>
+    </div>
+  </div>
+
+  <div class="field" id="repTaskWrap">
+    <input id="repText" placeholder="e.g. feed worms, check plates…">
+  </div>
+  <div class="field hide" id="repProtoWrap">
+    <select id="repProto"></select>
+  </div>
+
+  <div class="field">
+    <label>On which track</label>
+    <select id="repLane"></select>
+  </div>
+
+  <div class="field">
+    <label>Which days</label>
+    <div class="seg" id="repMode">
+      <button type="button" data-mode="weekdays" class="on">Days of the week</button>
+      <button type="button" data-mode="interval">Every N days</button>
+    </div>
+    <div id="repWeekWrap">
+      <div class="chips" id="repDays"></div>
+      <div class="chips" id="repEvery"></div>
+    </div>
+    <div class="chips hide" id="repIntervalWrap">
+      <span class="sub" style="align-self:center">every</span>
+      <input id="repN" type="number" min="1" max="60" value="2"
+             style="width:62px;padding:5px 8px;border:1px solid var(--line);
+                    border-radius:8px;background:var(--sunk);color:var(--ink)">
+      <span class="sub" style="align-self:center">days</span>
+    </div>
+  </div>
+
+  <div class="field">
+    <label>Which months</label>
+    <div class="chips" id="repMonths"></div>
+    <div class="chips" id="repMonthQuick"></div>
+  </div>
+
+  <div class="repprev" id="repPrev"></div>
+
+  <div class="foot">
+    <button class="btn pri" id="repAdd" type="button">Add them</button>
+    <span class="spacer"></span>
+    <button class="btn" value="cancel">Cancel</button>
+  </div>
+</form></dialog>
+
+<!-- board (project) editor -->
+<dialog id="boardDlg"><form method="dialog" class="dlg">
+  <h2 id="boardTitle">Project</h2>
+  <div class="sub" id="boardSub"></div>
+  <div class="field" style="margin-top:10px">
+    <label>Name</label>
+    <input id="boardName" placeholder="e.g. Skew · Silencing · lincRNA">
+  </div>
+  <div class="foot">
+    <button class="btn pri" id="boardSave" value="save">Save</button>
+    <button class="btn" id="boardDelete" value="delete" type="button">Delete project</button>
+    <span class="spacer"></span>
+    <button class="btn" value="cancel">Cancel</button>
+  </div>
+</form></dialog>
+
+<!-- lane editor -->
+<dialog id="laneDlg"><form method="dialog" class="dlg">
+  <h2 id="laneTitle">Track</h2>
+  <div class="field">
+    <label>Name</label>
+    <input id="laneName" placeholder="e.g. met-2 skew with fog-2">
+  </div>
+  <div class="field">
+    <label>Project</label>
+    <select id="laneBoard"></select>
+  </div>
+  <div class="field">
+    <label>Shade</label>
+    <div class="chips" id="laneTint"></div>
+  </div>
+  <div class="foot">
+    <button class="btn pri" id="laneSave" value="save">Save</button>
+    <button class="btn" id="laneDelete" value="delete" type="button">Delete track</button>
+    <span class="spacer"></span>
+    <button class="btn" value="cancel">Cancel</button>
+  </div>
+</form></dialog>
+
+<!-- protocol templates -->
+<dialog id="tplDlg"><form method="dialog" class="dlg">
+  <h2>Protocol library</h2>
+  <div class="sub">Standard multi-day protocols. Pick one from any cell on the
+    board to drop its whole chain of steps onto that track in one click.</div>
+  <div class="plist" id="tplList"></div>
+  <p class="sub" style="margin:-4px 0 10px">Click a protocol to edit its name and
+    steps, then <b>Save changes</b>.</p>
+  <div class="foot" style="margin:0 0 12px">
+    <button class="btn sm" id="tplNew" type="button">+ new</button>
+    <button class="btn sm" id="tplDup" type="button">Duplicate</button>
+    <button class="btn sm" id="tplDel" type="button">Delete</button>
+  </div>
+  <div id="tplEdit">
+    <h3 id="tplEditHead" style="font-size:12.5px;margin:0 0 9px;color:var(--accent);
+      text-transform:uppercase;letter-spacing:.05em">New protocol</h3>
+    <div class="field">
+      <label>Name</label>
+      <input id="tplName" placeholder="e.g. skew assay">
+    </div>
+    <div class="field">
+      <label>Steps — day 1 is the day you insert it</label>
+      <div class="steps" id="tplSteps"></div>
+      <button class="btn sm" id="tplAddStep" type="button">+ step</button>
+    </div>
+  </div>
+  <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+  <div class="field">
+    <label>Or apply it from here — track</label>
+    <select id="tplLane"></select>
+  </div>
+  <div class="field">
+    <label>Starting on</label>
+    <input type="date" id="tplDate">
+  </div>
+  <div class="foot">
+    <button class="btn pri" id="tplApply" value="apply">Apply to board</button>
+    <button class="btn" id="tplSave" value="save" type="button">Save changes</button>
+    <span class="spacer"></span>
+    <button class="btn" value="cancel">Close</button>
+  </div>
+</form></dialog>
+
+<script>
+"use strict";
+
+/* ---------------------------------------------------------------- state */
+const WARM = 3, STALE = 8;
+let db = null, uid = null;
+let lanes = [], entries = [], templates = [], boards = [], supplies = [];
+let curBoard = null;        // id of the project tab in view
+let anchor = null;          // leftmost day shown on the board
+let span = 21;              // days across
+let hideQuiet = false;
+let ready = {lanes:false, entries:false, boards:false};
+
+/* A track or task written before projects existed has no board field; it
+   belongs to the first project. Keeps old data visible instead of orphaned. */
+const DEFAULT_BOARD = "__main__";
+function boardIds(){
+  return boards.length ? boards.map(b=>b.id) : [DEFAULT_BOARD];
+}
+/* Falls back to the first project when the field is missing or points at a
+   project that has since been deleted, so nothing silently disappears. */
+function boardOf(x){
+  const ids = boardIds();
+  const b = x && x.board;
+  return (b && ids.includes(b)) ? b : ids[0];
+}
+function boardName(id){
+  const b = boards.find(x=>x.id===id);
+  return b ? b.name : "Main";
+}
+function laneBoard(laneId){
+  const l = laneById(laneId);
+  return l ? boardOf(l) : DEFAULT_BOARD;
+}
+/* An entry sits on its track's board; a task with no track carries its own. */
+function entryBoard(e){
+  return e.lane ? laneBoard(e.lane) : boardOf(e);
+}
+function onBoard(e){ return entryBoard(e) === curBoard; }
+
+/* ------------------------------------------------------------- helpers */
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2,"0");
+const iso = d => d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const fromIso = s => { const [y,m,d]=s.split("-").map(Number); return new Date(y,m-1,d,12); };
+const addDays = (s,n) => { const d=fromIso(s); d.setDate(d.getDate()+n); return iso(d); };
+const todayIso = () => iso(new Date());
+const dayDiff = (a,b) => Math.round((fromIso(b)-fromIso(a))/86400000);
+const short = s => s.slice(8,10)+"/"+s.slice(5,7);
+const wd = s => fromIso(s).toLocaleDateString("en",{weekday:"short"});
+const isWeekend = s => [0,6].includes(fromIso(s).getDay());
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
+  : "x"+Date.now()+Math.random().toString(16).slice(2));
+
+function laneById(id){ return lanes.find(l=>l.id===id) || null; }
+function laneName(id){ const l=laneById(id); return l ? l.name : ""; }
+
+const laneDone = id => { const l = lanes.find(x=>x.id===id); return !!(l && l.complete); };
+
+function laneStatus(id){
+  const mine = entries.filter(e=>e.lane===id);
+  if (laneDone(id))
+    return {status:"complete", idle:null, count:mine.length, planned:0,
+            last: mine.length ? mine.map(e=>e.date).sort().slice(-1)[0] : null};
+  if (!mine.length) return {status:"none", idle:null, count:0, planned:0};
+  // Steps scheduled ahead are plans, not activity: idleness counts from the
+  // last thing actually on or before today.
+  const t = todayIso();
+  const past = mine.filter(e=>e.date<=t).map(e=>e.date).sort();
+  const planned = mine.filter(e=>e.date>t).length;
+  if (!past.length)
+    return {status:"planned", idle:null, count:mine.length, planned,
+            last:mine.map(e=>e.date).sort()[0]};
+  const last = past[past.length-1];
+  const idle = dayDiff(last, t);
+  return {
+    status: idle<=WARM ? "active" : idle<STALE ? "warm" : "stalled",
+    idle, count: mine.length, planned, last
+  };
+}
+
+/* --------------------------------------------------------- storage */
+/* Standalone build: everything lives in this browser, under one key. No
+   account, no server, works offline. Export regularly - clearing site data
+   or using another browser means starting over. */
+const KEY = "experiment-board-v1";
+let bank = {boards:{}, lanes:{}, entries:{}, templates:{}, supplies:{}};
+
+function load(){
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch(e){}
+  if (raw){
+    try {
+      const parsed = JSON.parse(raw);
+      for (const c of ["boards","lanes","entries","templates","supplies"])
+        bank[c] = parsed[c] || {};
+    } catch(e){ console.error("Saved data could not be read", e); }
+  }
+  if (!Object.keys(bank.boards).length){
+    bank.boards["b1"] = {name:"My project", order:0, archived:false,
+                         created:Date.now()};
+    persist();
+  }
+  refresh();
+}
+
+function persist(){
+  scheduleWrite();
+  try { localStorage.setItem(KEY, JSON.stringify(bank)); }
+  catch(e){
+    console.error(e);
+    toast("Could not save — browser storage may be full or blocked", null, null, true);
+  }
+}
+
+/* Pull the four collections out of the bank into the arrays the page draws
+   from, same shapes the database version produced. */
+function refresh(){
+  const list = c => Object.entries(bank[c]).map(([id,d])=>({id, ...d}));
+  boards = list("boards").filter(b=>!b.archived)
+    .sort((a,b)=>(a.order??0)-(b.order??0) || a.name.localeCompare(b.name));
+  lanes = list("lanes").filter(l=>!l.archived)
+    .sort((a,b)=>(a.order??0)-(b.order??0) || a.name.localeCompare(b.name));
+  entries = list("entries");
+  templates = list("templates");
+  supplies = list("supplies");
+  ready = {boards:true, lanes:true, entries:true};
+  paint();
+  fillTemplateList();
+  if ($("cellDlg") && $("cellDlg").open) paintCellProtocols();
+}
+
+async function boot(){ load(); await restoreFileLink(); }
+
+function fail(title, detail){
+  $("gate").classList.remove("hide");
+  $("app").classList.add("hide");
+  $("gate").innerHTML = "<h2></h2><p class='sub'></p>";
+  $("gate").querySelector("h2").textContent = title;
+  $("gate").querySelector("p").textContent = detail;
+}
+
+async function save(coll, id, data){
+  bank[coll][id] = JSON.parse(JSON.stringify(data));
+  persist(); refresh();
+}
+async function patch(coll, id, data){
+  if (!bank[coll][id]) bank[coll][id] = {};
+  Object.assign(bank[coll][id], JSON.parse(JSON.stringify(data)));
+  persist(); refresh();
+}
+async function remove(coll, id){
+  delete bank[coll][id];
+  persist(); refresh();
+}
+
+/* ----------------------------------------------- a real file on disk */
+/* The File System Access API lets the page write a .json file you choose
+   and keep writing to it. It needs a secure context, so it is available
+   when the page is served from localhost or https - NOT when the .html is
+   double-clicked (file:// is not secure, by browser policy). Without it we
+   fall back to browser storage plus the Back up button. */
+const FSA = typeof window.showSaveFilePicker === "function";
+let fileHandle = null, fileName = "", needsPermission = false, writeTimer = null;
+
+function idb(){
+  return new Promise((res, rej)=>{
+    const r = indexedDB.open("experiment-board-handle", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("h");
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function keepHandle(h){
+  try {
+    const d = await idb();
+    await new Promise((res,rej)=>{
+      const tx = d.transaction("h","readwrite");
+      tx.objectStore("h").put(h, "file");
+      tx.oncomplete = res; tx.onerror = ()=>rej(tx.error);
+    });
+  } catch(e){ console.error(e); }
+}
+async function recallHandle(){
+  try {
+    const d = await idb();
+    return await new Promise((res,rej)=>{
+      const tx = d.transaction("h","readonly");
+      const q = tx.objectStore("h").get("file");
+      q.onsuccess = ()=>res(q.result || null);
+      q.onerror = ()=>rej(q.error);
+    });
+  } catch(e){ return null; }
+}
+
+async function writeFile(){
+  if (!fileHandle) return;
+  try {
+    const w = await fileHandle.createWritable();
+    await w.write(JSON.stringify(bank, null, 2));
+    await w.close();
+  } catch(e){
+    console.error(e);
+    toast("Could not write the data file — it may have moved", null, null, true);
+    fileHandle = null; paintFileState();
+  }
+}
+function scheduleWrite(){
+  if (!fileHandle) return;
+  clearTimeout(writeTimer);
+  writeTimer = setTimeout(writeFile, 400);
+}
+
+async function chooseFile(){
+  if (!FSA){
+    toast("This browser can't write files from here — use Back up instead",
+          null, null, true);
+    return;
+  }
+  try {
+    fileHandle = await window.showSaveFilePicker({
+      suggestedName: "experiment-board.json",
+      types: [{description:"Board data", accept:{"application/json":[".json"]}}]
+    });
+  } catch(e){ return; }                       // cancelled
+  fileName = fileHandle.name;
+  await keepHandle(fileHandle);
+  await writeFile();
+  paintFileState();
+  toast("Saving to "+fileName+" from now on");
+}
+
+async function reconnectFile(){
+  if (!fileHandle) return;
+  try {
+    const ok = await fileHandle.requestPermission({mode:"readwrite"});
+    if (ok !== "granted") return;
+  } catch(e){ return; }
+  needsPermission = false;
+  const text = await (await fileHandle.getFile()).text();
+  try {
+    const parsed = JSON.parse(text);
+    for (const c of ["boards","lanes","entries","templates","supplies"])
+      bank[c] = parsed[c] || {};
+    persist(); refresh();
+  } catch(e){}
+  paintFileState();
+  toast("Reconnected to "+fileName);
+}
+
+/* Pick up a file connected on a previous visit. */
+async function restoreFileLink(){
+  if (!FSA) { paintFileState(); return; }
+  const h = await recallHandle();
+  if (!h) { paintFileState(); return; }
+  fileHandle = h; fileName = h.name;
+  let state = "prompt";
+  try { state = await h.queryPermission({mode:"readwrite"}); } catch(e){}
+  if (state === "granted"){
+    try {
+      const parsed = JSON.parse(await (await h.getFile()).text());
+      for (const c of ["boards","lanes","entries","templates","supplies"])
+        bank[c] = parsed[c] || {};
+      persist(); refresh();
+    } catch(e){}
+  } else {
+    needsPermission = true;                   // needs a click to re-grant
+  }
+  paintFileState();
+}
+
+function paintFileState(){
+  const b = $("fileBtn");
+  if (!b) return;
+  if (!FSA){
+    b.textContent = "Saved in browser";
+    b.title = "Open this page from a local server (or https) to save into a "
+      + "file on disk instead. Until then, use Back up.";
+    b.onclick = () => toast("Double-clicked HTML can't write files — browsers "
+      + "block it. Use Back up, or run it with the launcher.", null, null, true);
+    return;
+  }
+  if (needsPermission){
+    b.textContent = "Reconnect " + fileName;
+    b.title = "Click to let this page write to your data file again";
+    b.onclick = reconnectFile;
+    return;
+  }
+  b.textContent = fileHandle ? "Saving to " + fileName : "Save to a file…";
+  b.title = fileHandle
+    ? "Every change is written to this file. Click to choose a different one."
+    : "Choose a .json file on your computer; the board writes to it as you work.";
+  b.onclick = chooseFile;
+}
+
+/* ------------------------------------------------------- the full record
+   The backup file is JSON for the app to read again; this is the same
+   content written out for a person — every project, every track, every
+   task with its tick and its note, plus the tasks on no track and the
+   order list. Readable for a lab book, tab-separated for a spreadsheet. */
+function recordLanes(boardId){
+  return lanes.filter(l=>!l.archived && boardOf(l)===boardId)
+              .sort((a,b)=>(a.order||0)-(b.order||0));
+}
+function recordLoose(boardId){
+  return entries.filter(e=>!e.lane && boardOf(e)===boardId)
+                .sort((a,b)=>(a.date||"").localeCompare(b.date||"")
+                           ||(a.created||0)-(b.created||0));
+}
+function laneMark(l){
+  const f = flagOf(l.flag);
+  return f ? f.label.toLowerCase() : "";
+}
+function byDay(list, out, indent){
+  let day = "";
+  list.forEach(e=>{
+    if (e.date !== day){
+      day = e.date;
+      out.push("");
+      out.push(indent + fullDate(day) + " " + wd(day));
+    }
+    out.push(indent + "  " + (e.done ? "[x] " : "[ ] ") + e.text);
+    if (e.note) e.note.split("\n").forEach(l=>out.push(indent + "      " + l));
+  });
+}
+
+function recordText(){
+  const out = [];
+  out.push("EXPERIMENT BOARD — FULL RECORD");
+  out.push("Written out " + fullDate(todayIso()) + " " + wd(todayIso()));
+  const nL = lanes.filter(l=>!l.archived).length;
+  out.push(boardIds().length + " project" + (boardIds().length===1?"":"s")
+    + " · " + nL + " track" + (nL===1?"":"s")
+    + " · " + entries.length + " task" + (entries.length===1?"":"s"));
+
+  for (const bid of boardIds()){
+    const nm = boardName(bid);
+    out.push(""); out.push("");
+    out.push("PROJECT: " + nm.toUpperCase());
+    out.push("=".repeat(Math.max(12, nm.length + 9)));
+
+    const ls = recordLanes(bid);
+    if (!ls.length) out.push("(no tracks yet)");
+    for (const l of ls){
+      const runs = trackRuns(l.id);
+      const done = runs.filter(e=>e.done).length;
+      const bits = [];
+      if (l.complete) bits.push("complete");
+      if (laneMark(l)) bits.push(laneMark(l));
+      out.push("");
+      out.push("— " + l.name + (bits.length ? "  [" + bits.join(", ") + "]" : ""));
+      out.push("  " + (runs.length
+        ? fullDate(runs[0].date) + " – " + fullDate(runs[runs.length-1].date)
+          + "  ·  " + runs.length + " task" + (runs.length===1?"":"s")
+          + ", " + done + " ticked"
+        : "nothing logged yet"));
+      if (l.summary){
+        out.push("  Outcome:");
+        l.summary.split("\n").forEach(x=>out.push("    " + x));
+      }
+      byDay(runs, out, "  ");
+    }
+
+    const loose = recordLoose(bid);
+    if (loose.length){
+      out.push(""); out.push("");
+      out.push("— On no track");
+      out.push("  " + loose.length + " task" + (loose.length===1?"":"s")
+        + ", " + loose.filter(e=>e.done).length + " ticked");
+      byDay(loose, out, "  ");
+    }
+  }
+
+  if (supplies.length){
+    out.push(""); out.push("");
+    out.push("TO ORDER & SORT OUT");
+    out.push("=".repeat(19));
+    supplies.slice()
+      .sort((a,b)=>(a.done?1:0)-(b.done?1:0)||(a.created||0)-(b.created||0))
+      .forEach(x=>out.push("  " + (x.done?"[x] ":"[ ] ") + x.text));
+  }
+  return out.join("\n");
+}
+
+const cleanCell = v => String(v==null?"":v).replace(/[\t\r]/g," ")
+                                           .replace(/\n/g," / ").trim();
+function recordTsv(){
+  const rows = [["Project","Track","Track status","Mark","Date","Day",
+                 "Task","Done","Note"].join("\t")];
+  for (const bid of boardIds()){
+    const nm = boardName(bid);
+    for (const l of recordLanes(bid)){
+      const st = l.complete ? "complete" : "open";
+      for (const e of trackRuns(l.id)){
+        rows.push([nm, l.name, st, laneMark(l), e.date, wd(e.date),
+                   e.text, e.done?"yes":"no", e.note||""].map(cleanCell).join("\t"));
+      }
+    }
+    for (const e of recordLoose(bid)){
+      rows.push([nm, "(no track)", "", "", e.date, wd(e.date),
+                 e.text, e.done?"yes":"no", e.note||""].map(cleanCell).join("\t"));
+    }
+  }
+  for (const x of supplies){
+    rows.push(["", "To order & sort out", "", "", "", "",
+               x.text, x.done?"yes":"no", ""].map(cleanCell).join("\t"));
+  }
+  return rows.join("\n");
+}
+
+/* The clipboard wants tabs (Excel pastes them straight into columns); a
+   file on disk is better as a real CSV, quoted properly. */
+function tsvToCsv(t){
+  return t.split("\n").map(line =>
+    line.split("\t").map(c =>
+      /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c
+    ).join(",")
+  ).join("\n");
+}
+let recMode = "read";
+function paintRecord(){
+  const txt = recMode === "tsv" ? recordTsv() : recordText();
+  $("recText").value = txt;
+  $("recLbl").textContent = recMode === "tsv"
+    ? "One row per task — paste straight into Excel"
+    : "Every project, every track, every task";
+  const n = entries.length + supplies.length;
+  $("recSub").textContent = "Everything on the board — " + n + " item"
+    + (n===1?"":"s") + " across every project: each track, the tasks on no "
+    + "track, and the order list. Copy it, or save it as a file.";
+  $("recMode").querySelectorAll("button").forEach(b=>
+    b.classList.toggle("on", b.dataset.m === recMode));
+}
+function openRecord(){
+  paintRecord();
+  $("recDlg").showModal();
+}
+$("recMode").querySelectorAll("button").forEach(b=>{
+  b.onclick = () => { recMode = b.dataset.m; paintRecord(); };
+});
+$("recCopy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("recText").value);
+    alertish("Record copied — paste it wherever you keep notes.");
+  } catch(e){
+    $("recText").removeAttribute("readonly");
+    $("recText").select();
+    alertish("Clipboard blocked — the text is selected, press ⌘C.");
+  }
+};
+$("recSave").onclick = () => {
+  const tsv = recMode === "tsv";
+  const body = tsv ? tsvToCsv($("recText").value) : $("recText").value;
+  const blob = new Blob([body],
+    {type: tsv ? "text/csv;charset=utf-8" : "text/plain;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "experiment-record-" + todayIso() + (tsv ? ".csv" : ".txt");
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+  alertish(tsv ? "Saved as a .csv — it opens in Excel." : "Saved as a .txt file.");
+};
+
+/* ------------------------------------------------------ backup / restore */
+function exportAll(){
+  const blob = new Blob([JSON.stringify(bank, null, 2)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "experiment-board-" + todayIso() + ".json";
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+  toast("Backup downloaded");
+}
+
+async function importAll(file){
+  let parsed;
+  try { parsed = JSON.parse(await file.text()); }
+  catch(e){ toast("That file isn't a board backup", null, null, true); return; }
+  if (!parsed || typeof parsed !== "object" || !("lanes" in parsed)){
+    toast("That file isn't a board backup", null, null, true); return;
+  }
+  const n = c => Object.keys(parsed[c]||{}).length;
+  const plural = (k, one, many) => n(k)+" "+(n(k)===1?one:many);
+  const ok = await ask("Replace everything with this backup?",
+    "It holds "+plural("boards","project","projects")+", "
+    + plural("lanes","track","tracks")+", "
+    + plural("entries","entry","entries")+" and "
+    + plural("templates","protocol","protocols")
+    + ". What is on the board now is replaced. You can undo this.",
+    "Replace");
+  if (!ok) return;
+  const before = JSON.parse(JSON.stringify(bank));
+  for (const c of ["boards","lanes","entries","templates","supplies"]) bank[c] = parsed[c] || {};
+  persist(); refresh();
+  pushUndo("Restored a backup", async () => { bank = before; persist(); refresh(); });
+}
+
+/* ------------------------------------------------- undo, toast, confirm */
+/* Every destructive or bulk action pushes a way to put things back. The
+   toast offers it for a while; ⌘Z / Ctrl+Z works for as long as the step is
+   still on the stack (the last 25). */
+const undoStack = [];
+let toastTimer = null;
+
+function pushUndo(label, fn){
+  undoStack.push({label, fn});
+  if (undoStack.length > 25) undoStack.shift();
+  toast(label, "Undo", doUndo);
+}
+
+async function doUndo(){
+  const step = undoStack.pop();
+  if (!step){ toast("Nothing left to undo"); return; }
+  try { await step.fn(); toast("Undone — "+step.label.toLowerCase()); }
+  catch(e){ console.error(e); toast("Could not undo: "+(e.message||e), null, null, true); }
+}
+
+function toast(msg, btnLabel, onClick, bad){
+  const el = $("toast"), b = $("toastBtn");
+  if (!el) return;
+  $("toastMsg").textContent = msg;
+  el.classList.toggle("bad", !!bad);
+  if (btnLabel){
+    b.textContent = btnLabel;
+    b.classList.remove("hide");
+    b.onclick = () => { el.classList.remove("on"); if (onClick) onClick(); };
+  } else {
+    b.classList.add("hide");
+    b.onclick = null;
+  }
+  el.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>el.classList.remove("on"), btnLabel ? 9000 : 4000);
+}
+
+/* Native confirm() is blocked inside an artifact, so this is our own. */
+function ask(title, body, yesLabel){
+  return new Promise(resolve=>{
+    const dlg = $("askDlg");
+    $("askTitle").textContent = title;
+    $("askBody").textContent = body || "";
+    $("askYes").textContent = yesLabel || "Delete";
+    dlg.returnValue = "";
+    const done = () => {
+      dlg.removeEventListener("close", done);
+      resolve(dlg.returnValue === "yes");
+    };
+    dlg.addEventListener("close", done);
+    dlg.showModal();
+  });
+}
+
+function alertish(msg){ toast(msg); }
+
+/* Safari and older WebKit do not fire a dialog's "close" event when a form
+   button inside it closes the dialog. Every dialog here works off that event
+   (saving an entry, renaming a track, confirming a delete), so on those
+   browsers nothing would happen at all. Fire it ourselves when the browser
+   did not. The flag keeps it from firing twice where the browser is fine. */
+/* A dialog keeps the last returnValue it was closed with, so a later Esc
+   would look like a second Save. Clear it whenever one opens. */
+const _showModal = HTMLDialogElement.prototype.showModal;
+HTMLDialogElement.prototype.showModal = function(){
+  this.returnValue = "";
+  return _showModal.apply(this, arguments);
+};
+
+document.querySelectorAll("dialog").forEach(d=>{
+  d.addEventListener("close", ()=>{ d._closedAt = Date.now(); });
+});
+function closeShim(dlg, value){
+  if (!dlg) return;
+  setTimeout(()=>{
+    if (dlg.open || Date.now() - (dlg._closedAt||0) <= 60) return;
+    if (value != null) dlg.returnValue = value;   // WebKit may not set it
+    dlg.dispatchEvent(new Event("close"));
+  }, 12);
+}
+document.addEventListener("click", ev=>{
+  const b = ev.target && ev.target.closest && ev.target.closest("dialog button");
+  if (b) closeShim(b.closest("dialog"), b.type==="button" ? null : (b.value||""));
+}, true);
+document.querySelectorAll("dialog").forEach(d=>{
+  d.addEventListener("cancel", ()=>closeShim(d));        // Esc
+});
+
+document.addEventListener("keydown", e=>{
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if (e.key==="Escape" && (gsel||pasting) && !document.querySelector("dialog[open]")){
+    clearSel(); return;
+  }
+  if ((e.key==="Backspace"||e.key==="Delete") && gsel && !typing
+      && !document.querySelector("dialog[open]")){
+    e.preventDefault(); dropSel(false); return;
+  }
+  if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==="z" && !typing){
+    e.preventDefault(); doUndo();
+  }
+});
+
+/* ----------------------------------------------------------- rendering */
+function visibleLanes(){
+  let ls = lanes.filter(l=>boardOf(l)===curBoard);
+  if (hideQuiet){
+    const from = anchor, to = addDays(anchor, span-1);
+    ls = ls.filter(l => entries.some(e=>e.lane===l.id && e.date>=from && e.date<=to));
+  }
+  return ls;
+}
+
+function paint(){
+  if (!ready.lanes || !ready.entries || !ready.boards) return;
+  $("gate").classList.add("hide");
+  $("app").classList.remove("hide");
+
+  const ids = boardIds();
+  if (!curBoard || !ids.includes(curBoard)){
+    let want = null;
+    try { want = localStorage.getItem("board-current"); } catch(e){}
+    curBoard = ids.includes(want) ? want : ids[0];
+  }
+
+  if (!anchor) anchor = addDays(todayIso(), -(span-7));
+  paintTabs(); paintStats(); paintGrid(); paintToday(); paintCarry();
+  paintStalled(); paintSupplies(); fillLanePickers(); stamp();
+  const bare = !lanes.length && !entries.length;
+  const w = $("welcome");
+  if (w) w.classList.toggle("hide", !bare);
+}
+
+function paintTabs(){
+  const bar = $("tabs");
+  bar.textContent = "";
+  const ids = boardIds();
+  for (const id of ids){
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "tab"+(id===curBoard?" on":"");
+    const nm = document.createElement("span");
+    nm.textContent = boardName(id);
+    b.append(nm);
+    const open = entries.filter(e=>!e.done && e.date<=todayIso()
+                                   && entryBoard(e)===id).length;
+    if (open){
+      const n = document.createElement("span");
+      n.className = "n"; n.textContent = open;
+      n.title = open+" task"+(open===1?"":"s")+" still unticked";
+      b.append(n);
+    }
+    if (id===curBoard && boards.length){
+      const g = document.createElement("span");
+      g.className = "gear"; g.textContent = "✎";
+      g.title = "Rename or delete this project";
+      g.onclick = ev => { ev.stopPropagation(); openBoard(boards.find(x=>x.id===id)); };
+      b.append(g);
+    }
+    b.onclick = () => {
+      curBoard = id;
+      try { localStorage.setItem("board-current", id); } catch(e){}
+      paint();
+    };
+    bar.append(b);
+  }
+  const plus = document.createElement("button");
+  plus.type = "button"; plus.className = "plus"; plus.textContent = "+";
+  plus.title = "New project";
+  plus.onclick = () => openBoard(null);
+  bar.append(plus);
+}
+
+function stamp(){
+  const mine = entries.filter(onBoard).length;
+  const tracks = lanes.filter(l=>boardOf(l)===curBoard).length;
+  $("foot").textContent =
+    mine+" entries across "+tracks+" tracks in "+boardName(curBoard)
+    +" · saved automatically";
+}
+
+function paintStats(){
+  const mine = lanes.filter(l=>boardOf(l)===curBoard);
+  const st = mine.map(l=>laneStatus(l.id));
+  const open = entries.filter(e=>!e.done && e.date<=todayIso() && onBoard(e)
+                                 && !laneDone(e.lane)).length;
+  const today = entries.filter(e=>e.date===todayIso() && onBoard(e)).length;
+  $("stats").innerHTML =
+      stat(mine.length, "parallel tracks")
+    + stat(st.filter(s=>s.status==="active").length, "touched in "+WARM+" days")
+    + stat(st.filter(s=>s.status==="stalled").length, "idle "+STALE+"+ days", true)
+    + stat(today, "entries today")
+    + stat(open, "still unticked", open>0);
+}
+function stat(n, label, alert){
+  const d = document.createElement("div");
+  d.className = "stat"+(alert?" alert":"");
+  const b = document.createElement("b"); b.textContent = n;
+  const s = document.createElement("span"); s.textContent = label;
+  d.append(b,s); return d.outerHTML;
+}
+
+function paintGrid(){
+  const keepSel = gsel;
+  const days = Array.from({length:span},(_,i)=>addDays(anchor,i));
+  const ls = visibleLanes();
+  const grid = $("grid");
+  grid.textContent = "";
+  $("range").textContent = short(days[0])+" – "+short(days[days.length-1]);
+
+  // header
+  const h = document.createElement("div"); h.className="hrow";
+  const pad0 = document.createElement("div"); pad0.className="pad"; h.append(pad0);
+  for (const d of days){
+    const c = document.createElement("div");
+    c.className = "hd"+(isWeekend(d)?" wk":"")+(d===todayIso()?" today":"");
+    const b = document.createElement("b"); b.textContent = d.slice(8,10);
+    c.append(b, document.createTextNode(wd(d)));
+    h.append(c);
+  }
+  grid.append(h);
+
+  if (!ls.length){
+    const m = document.createElement("div");
+    m.className = "msg";
+    m.innerHTML = "<h2>No tracks yet</h2>";
+    const p = document.createElement("p"); p.className="sub";
+    p.textContent = "Add a track for each experiment you're running in parallel.";
+    m.append(p);
+    grid.append(m);
+    return;
+  }
+
+  for (const l of ls){
+    const st = laneStatus(l.id);
+    const row = document.createElement("div");
+    row.className = "row st-"+st.status;
+
+    const ln = document.createElement("div");
+    ln.className = "lane";
+    ln.style.backgroundImage = tintStyle(l.color, 2);
+    const n = document.createElement("span"); n.className="n";
+    const dot = document.createElement("span"); dot.className="dot";
+    const nm = document.createElement("span"); nm.textContent = l.name;
+    const sum = document.createElement("button");
+    sum.className = "sum"; sum.type = "button"; sum.textContent = "Summarise";
+    sum.title = "Write up this experiment";
+    sum.onclick = ev => { ev.stopPropagation(); openSummary(l); };
+    sum.onmousedown = ev => ev.stopPropagation();
+    n.append(dot, nm, flagButton(l), sum);
+    const m = document.createElement("span"); m.className="m";
+    m.textContent = st.status==="complete"
+      ? "complete · "+st.count+(st.count===1?" entry":" entries")
+        +(l.summary ? " · written up" : "")
+      : !st.count ? "nothing logged yet"
+      : st.count+(st.count===1?" entry · ":" entries · ")
+        +(st.status==="planned" ? st.planned+" planned ahead"
+          : st.idle===0 ? "today" : st.idle+"d idle")
+        +(l.summary ? " · written up" : "");
+    ln.append(n,m);
+    ln.onclick = () => openLane(l);
+    row.append(ln);
+
+    for (const d of days){
+      const cell = document.createElement("div");
+      cell.className = "cell"+(isWeekend(d)?" wk":"")+(d===todayIso()?" today":"");
+      cell.style.backgroundImage = tintStyle(l.color, 1);
+      const here = entries.filter(e=>e.lane===l.id && e.date===d)
+                          .sort((a,b)=>(a.created||0)-(b.created||0));
+      here.slice(0,3).forEach(e=>{
+        const p = document.createElement("div");
+        p.className = "pip"+(e.done?" done":(e.date<todayIso()?" over":""))
+                      +(e.note?" noted":"");
+        cell.append(p);
+      });
+      if (here.length>3){
+        const more = document.createElement("div");
+        more.className="more"; more.textContent = "+"+(here.length-3);
+        cell.append(more);
+      }
+      cell.dataset.lane = l.id;
+      cell.dataset.date = d;
+      cell.onmousedown = ev => {
+        if (pasting || ev.button !== 0) return;
+        ev.preventDefault();                       // no text selection drag
+        dragging = true; dragMoved = false;
+        document.body.classList.add("picking");
+        gsel = {lane:l.id, a:d, b:d};
+        markSel();
+      };
+      cell.onmouseenter = () => {
+        if (!dragging){ wantPeek(cell, l, d); return; }
+        hidePeek();
+        if (!gsel || gsel.lane !== l.id || gsel.b === d) return;
+        gsel.b = d; dragMoved = true;
+        markSel();
+      };
+      cell.onmouseleave = hidePeek;
+      cell.onclick = ev => {
+        if (pasting){ if (pasteAt(l.id, d)) markSel(); return; }
+        if (dragMoved){ dragMoved = false; return; }   // finished a drag
+        if (ev.shiftKey && gsel && gsel.lane === l.id){
+          gsel.b = d; markSel(); return;               // extend without dragging
+        }
+        clearSel();
+        openCell(l, d);
+      };
+      row.append(cell);
+    }
+    grid.append(row);
+  }
+  gsel = keepSel;
+  markSel();
+}
+
+function taskLi(e, opts){
+  opts = opts || {};
+  const li = document.createElement("li");
+  li.className = "t"+(e.done?" done":"");
+
+  const cb = document.createElement("input");
+  cb.type = "checkbox"; cb.checked = !!e.done;
+  cb.onchange = () => patch("entries", e.id, {done:cb.checked, updated:Date.now()});
+
+  const body = document.createElement("div");
+  body.className = "body";
+
+  const txt = document.createElement("span");
+  txt.className = "txt";
+  txt.textContent = e.text;
+  txt.title = "Click to edit";
+  txt.onclick = () => editInline(txt, e);
+  body.append(txt);
+
+  /* A task jotted down in a hurry has no track. Click the tag to give it one
+     (or take it off again) whenever you work out where it belongs. */
+  if (opts.lane){
+    const tag = document.createElement("button");
+    tag.type = "button";
+    tag.className = "lane-tag" + (e.lane ? "" : " none");
+    tag.textContent = e.lane ? laneName(e.lane) : "no track";
+    if (e.lane) tag.style.backgroundImage = tintStyle(laneTint(e.lane), 4);
+    const lf = flagOf(laneFlag(e.lane));
+    if (lf){
+      const d = document.createElement("i");
+      d.className = "tagdot";
+      d.style.background = "var("+lf.c+")";
+      d.title = lf.label;
+      tag.prepend(d);
+    }
+    tag.title = "Put this on a track";
+    tag.onclick = ev => { ev.stopPropagation(); pickLaneFor(tag, e); };
+    txt.append(tag);
+  }
+  if (opts.when){
+    const w = document.createElement("span");
+    w.className = "when";
+    const n = dayDiff(e.date, todayIso());
+    w.textContent = n===1 ? "yesterday" : n+"d ago";
+    txt.append(w);
+  }
+
+  const dup = document.createElement("button");
+  dup.className = "x"; dup.type = "button"; dup.textContent = "⧉";
+  dup.title = "Duplicate here — hold ⌥/Alt to put the copy on the next day";
+  dup.onclick = ev => {
+    const when = ev.altKey ? addDays(e.date, 1) : e.date;
+    const id = addEntry(e.text, e.lane, when);
+    pushUndo("Duplicated “"+e.text.slice(0,32)+(e.text.length>32?"…":"")+"”"
+             + (ev.altKey ? " to "+short(when) : ""),
+             () => remove("entries", id));
+  };
+
+  const x = document.createElement("button");
+  x.className = "x"; x.type="button"; x.textContent = "✕"; x.title = "Delete";
+  x.onclick = async () => {
+    const snap = {lane:e.lane, date:e.date, text:e.text, done:!!e.done,
+                  created:e.created, updated:e.updated};
+    await remove("entries", e.id);
+    pushUndo("Deleted “"+e.text.slice(0,40)+(e.text.length>40?"…":"")+"”",
+             () => save("entries", e.id, snap));
+  };
+
+  /* What actually happened that day. Lives with the task, shows up in the
+     track's write-up. */
+  const note = document.createElement("div");
+  note.className = "note";
+  if (e.note) note.textContent = e.note;
+  else note.style.display = "none";
+  note.title = "Click to edit this note";
+  note.onclick = () => editNote(note, e);
+  body.append(note);
+
+  const nb = document.createElement("button");
+  nb.className = "nb" + (e.note ? " has" : "");
+  nb.type = "button"; nb.textContent = e.note ? "✎" : "+ note";
+  nb.title = e.note ? "Edit the note" : "Add a note about what happened";
+  nb.onclick = () => { note.style.display = ""; editNote(note, e); };
+
+  li.append(cb, body, nb, dup, x);
+  return li;
+}
+
+function editNote(node, e){
+  const ta = document.createElement("textarea");
+  ta.value = e.note || "";
+  ta.placeholder = "What happened — counts, problems, what you saw…";
+  ta.style.cssText = "width:100%;min-height:58px;margin-top:4px;padding:6px 8px;"
+    + "border:1px solid var(--accent);border-radius:7px;background:var(--sunk);"
+    + "font-size:12px";
+  node.replaceWith(ta);
+  ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  const commit = () => {
+    const v = ta.value.trim();
+    if (v !== (e.note||"")) patch("entries", e.id, {note:v, updated:Date.now()});
+    else paint();
+  };
+  ta.onblur = commit;
+  ta.onkeydown = ev => {
+    if (ev.key==="Enter" && (ev.metaKey||ev.ctrlKey)){ ev.preventDefault(); ta.blur(); }
+    if (ev.key==="Escape"){ ta.onblur=null; paint(); }
+  };
+}
+
+function editInline(node, e){
+  const ta = document.createElement("textarea");
+  ta.value = e.text;
+  ta.style.cssText = "width:100%;min-height:52px;padding:6px 8px;border:1px solid var(--accent);border-radius:7px;background:var(--sunk)";
+  node.replaceWith(ta);
+  ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  const commit = () => {
+    const v = ta.value.trim();
+    if (v && v !== e.text) patch("entries", e.id, {text:v, updated:Date.now()});
+    else paint();
+  };
+  ta.onblur = commit;
+  ta.onkeydown = ev => {
+    if (ev.key==="Enter" && !ev.shiftKey){ ev.preventDefault(); ta.blur(); }
+    if (ev.key==="Escape"){ ta.onblur=null; paint(); }
+  };
+}
+
+function paintToday(){
+  const t = todayIso();
+  $("todayDate").textContent = short(t)+" "+wd(t);
+  const list = $("todayList");
+  list.textContent = "";
+  const mine = entries.filter(e=>e.date===t && onBoard(e))
+    .sort((a,b)=>(a.done?1:0)-(b.done?1:0) || (a.created||0)-(b.created||0));
+  if (!mine.length){
+    const li = document.createElement("li");
+    li.className="sub"; li.style.padding="4px 0";
+    li.textContent = "Nothing yet for today.";
+    list.append(li);
+  }
+  mine.forEach(e=>list.append(taskLi(e,{lane:true})));
+}
+
+function paintCarry(){
+  const t = todayIso();
+  const old = entries.filter(e=>!e.done && e.date<t && onBoard(e)
+                               && !laneDone(e.lane))
+    .sort((a,b)=>a.date.localeCompare(b.date));
+  $("carryBox").classList.toggle("hide", !old.length);
+  $("carryCount").textContent = old.length ? old.length+" open" : "";
+  const list = $("carryList"); list.textContent="";
+  old.slice(0,14).forEach(e=>list.append(taskLi(e,{lane:true, when:true})));
+}
+
+function paintStalled(){
+  const st = lanes.filter(l=>boardOf(l)===curBoard).map(l=>({l, s:laneStatus(l.id)}))
+    .filter(x=>x.s.status==="stalled")
+    .sort((a,b)=>b.s.idle-a.s.idle);
+  $("stalledBox").classList.toggle("hide", !st.length);
+  const list = $("stalledList"); list.textContent="";
+  st.slice(0,10).forEach(({l,s})=>{
+    const li = document.createElement("li");
+    li.className="t";
+    const sp = document.createElement("span"); sp.className="txt";
+    sp.textContent = l.name;
+    const w = document.createElement("span"); w.className="when";
+    w.textContent = s.idle+"d";
+    sp.append(w);
+    sp.style.cursor="pointer";
+    sp.onclick = ()=>openCell(l, todayIso());
+    li.append(sp);
+    list.append(li);
+  });
+}
+
+function fillLanePickers(){
+  for (const id of ["quickLane","tplLane"]){
+    const sel = $(id); if (!sel) continue;
+    const keep = sel.value;
+    sel.textContent = "";
+    if (id==="quickLane"){
+      const o = document.createElement("option");
+      o.value=""; o.textContent="no track"; sel.append(o);
+    }
+    lanes.filter(l=>boardOf(l)===curBoard).forEach(l=>{
+      const o = document.createElement("option");
+      o.value = l.id; o.textContent = l.name; sel.append(o);
+    });
+    if (keep) sel.value = keep;
+  }
+}
+
+/* ------------------------------------------------------------- dialogs */
+let cellCtx = null;
+function openCell(lane, date){
+  cellCtx = {lane, date};
+  $("cellTitle").textContent = lane.name;
+  $("cellSub").textContent = short(date)+" · "+fromIso(date)
+    .toLocaleDateString("en",{weekday:"long", day:"numeric", month:"long"});
+  const list = $("cellList"); list.textContent="";
+  entries.filter(e=>e.lane===lane.id && e.date===date)
+    .sort((a,b)=>(a.created||0)-(b.created||0))
+    .forEach(e=>list.append(taskLi(e,{})));
+  $("cellText").value = "";
+  paintCellProtocols();
+  $("cellDlg").showModal();
+  setTimeout(()=>$("cellText").focus(), 40);
+}
+
+/* One click = the whole protocol dropped onto this track from this day. */
+function paintCellProtocols(){
+  const bar = $("cellProto");
+  bar.textContent = "";
+  if (!templates.length){
+    const s = document.createElement("span");
+    s.className = "none";
+    s.textContent = "No protocols saved yet — make one under Protocols.";
+    bar.append(s);
+    return;
+  }
+  templates.slice().sort((a,b)=>a.name.localeCompare(b.name)).forEach(t=>{
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "p";
+    b.append(document.createTextNode(t.name));
+    const c = document.createElement("span");
+    c.textContent = t.steps.length + " steps";
+    b.append(c);
+    b.title = t.steps.slice().sort((x,y)=>x.day-y.day)
+      .map(s=>"day "+s.day+": "+s.text).join("\n");
+    b.onclick = () => {
+      const lane = cellCtx.lane, date = cellCtx.date;
+      $("cellDlg").close("inserted");
+      applyTemplate(t, lane.id, date,
+        "Inserted "+t.name+" on "+lane.name+" from "+short(date));
+    };
+    bar.append(b);
+  });
+}
+
+$("cellDlg").addEventListener("close", ()=>{
+  const dlg = $("cellDlg");
+  if (dlg.returnValue !== "save" || !cellCtx) return;
+  const v = $("cellText").value.trim();
+  if (!v) return;
+  addEntry(v, cellCtx.lane.id, cellCtx.date);
+});
+
+$("cellText").addEventListener("keydown", ev=>{
+  if (ev.key==="Enter" && (ev.metaKey||ev.ctrlKey)){
+    ev.preventDefault(); $("cellSave").click();
+  }
+});
+
+function addEntry(text, laneId, date){
+  const id = uuid();
+  save("entries", id, {
+    lane: laneId || "", board: curBoard, date, text,
+    done: false, created: Date.now(), updated: Date.now()
+  });
+  return id;
+}
+
+/* ------------------------------ picking days straight on the board */
+/* Drag across a track's days to take hold of everything in them, then copy,
+   cut or delete the lot. After a copy or cut the board goes into paste mode:
+   the next day you click takes the tasks, on any track, keeping the gaps
+   between days exactly as they were. Esc gets you out of anything. */
+let gsel = null;                      // {lane, a, b} — two dates, either order
+let dragging = false, dragMoved = false, pasting = false;
+let clip = [];
+try { clip = JSON.parse(localStorage.getItem("experiment-board-clip")) || []; }
+catch(e){ clip = []; }
+function keepClip(){
+  try { localStorage.setItem("experiment-board-clip", JSON.stringify(clip)); }
+  catch(e){}
+}
+
+function selRange(){
+  if (!gsel) return null;
+  const [from,to] = gsel.a <= gsel.b ? [gsel.a,gsel.b] : [gsel.b,gsel.a];
+  return {lane:gsel.lane, from, to};
+}
+function selEntries(){
+  const r = selRange();
+  if (!r) return [];
+  return entries.filter(e=>e.lane===r.lane && e.date>=r.from && e.date<=r.to)
+    .sort((a,b)=> a.date<b.date?-1 : a.date>b.date?1 : (a.created||0)-(b.created||0));
+}
+function clipSpan(){
+  if (!clip.length) return 0;
+  const d = clip.map(c=>c.date).sort();
+  return dayDiff(d[0], d[d.length-1]) + 1;
+}
+
+function markSel(){
+  const r = selRange();
+  document.querySelectorAll("#grid .cell").forEach(c=>{
+    const on = r && c.dataset.lane===r.lane
+               && c.dataset.date>=r.from && c.dataset.date<=r.to;
+    c.classList.toggle("sel", !!on);
+  });
+  paintSelBar();
+}
+
+function paintSelBar(){
+  const bar = $("selBar");
+  if (pasting){
+    $("selMsg").textContent = "Click any day to paste "+clip.length
+      +" task"+(clip.length===1?"":"s")
+      +(clipSpan()>1 ? " over "+clipSpan()+" days" : "");
+    ["selCopy","selCut","selDel"].forEach(id=>$(id).classList.add("hide"));
+    $("selClear").textContent = "Cancel";
+    bar.classList.add("on");
+    return;
+  }
+  if (dragging && !dragMoved){ return; }      // a plain click, not a drag
+  const r = selRange(), items = selEntries();
+  if (!r || !items.length){ bar.classList.remove("on"); return; }
+  const days = dayDiff(r.from, r.to) + 1;
+  $("selMsg").textContent = items.length+" task"+(items.length===1?"":"s")
+    +" in "+days+" day"+(days===1?"":"s");
+  ["selCopy","selCut","selDel"].forEach(id=>$(id).classList.remove("hide"));
+  $("selClear").textContent = "Done";
+  bar.classList.add("on");
+}
+
+function clearSel(){
+  gsel = null; pasting = false;
+  document.body.classList.remove("pasting");
+  markSel();
+}
+
+function copySel(){
+  const items = selEntries();
+  if (!items.length) return 0;
+  clip = items.map(e=>({text:e.text, date:e.date, done:!!e.done}));
+  keepClip();
+  return items.length;
+}
+function intoPasteMode(){
+  gsel = null; pasting = true;
+  document.body.classList.add("pasting");
+  markSel();
+}
+
+function pasteAt(laneId, date){
+  if (!clip.length) return 0;
+  const base = clip.map(c=>c.date).sort()[0];
+  const ids = clip.map(c =>
+    addEntry(c.text, laneId, addDays(date, dayDiff(base, c.date))));
+  pushUndo("Pasted "+ids.length+" task"+(ids.length===1?"":"s")
+             +" into "+laneName(laneId)+" from "+short(date),
+           () => Promise.all(ids.map(id=>remove("entries", id))));
+  return ids.length;
+}
+
+async function dropSel(cut){
+  const items = selEntries();
+  if (!items.length) return;
+  const r = selRange();
+  const days = new Set(items.map(e=>e.date)).size;   // days that hold something
+  if (!cut){
+    const ok = await ask(
+      "Delete "+items.length+" task"+(items.length===1?"":"s")+"?",
+      "On “"+laneName(r.lane)+"”, across "+days+" day"+(days===1?"":"s")
+        +". You can undo this.",
+      "Delete "+items.length);
+    if (!ok) return;
+  }
+  const snaps = items.map(e=>({id:e.id, data:{
+    lane:e.lane, board:e.board, date:e.date, text:e.text,
+    done:!!e.done, created:e.created, updated:e.updated}}));
+  await Promise.all(snaps.map(s=>remove("entries", s.id)));
+  pushUndo((cut?"Cut ":"Deleted ")+snaps.length
+             +" task"+(snaps.length===1?"":"s"),
+           () => Promise.all(snaps.map(s=>save("entries", s.id, s.data))));
+  if (cut) intoPasteMode(); else clearSel();
+}
+
+$("selCopy").onclick = () => {
+  const n = copySel();
+  if (!n) return;
+  toast("Copied "+n+" task"+(n===1?"":"s")+" — click a day to drop them");
+  intoPasteMode();
+};
+$("selCut").onclick = () => { copySel(); dropSel(true); };
+$("selDel").onclick = () => dropSel(false);
+$("selClear").onclick = clearSel;
+
+document.addEventListener("mouseup", ()=>{
+  if (!dragging) return;
+  dragging = false;
+  document.body.classList.remove("picking");
+  paintSelBar();
+});
+
+/* ------------------------------------------- writing up a whole experiment */
+/* A track is one experiment (or one run of standardisations). When it is done,
+   this gathers every day, every task and every note into one record you can
+   keep, and holds the conclusion you write about it. */
+let sumCtx = null;
+
+function trackRuns(laneId){
+  return entries.filter(e=>e.lane===laneId)
+    .sort((a,b)=> a.date<b.date?-1 : a.date>b.date?1 : (a.created||0)-(b.created||0));
+}
+
+function openSummary(lane){
+  sumCtx = lane;
+  const runs = trackRuns(lane.id);
+  const done = runs.filter(e=>e.done).length;
+  const notes = runs.filter(e=>e.note).length;
+
+  $("sumTitle").textContent = lane.name;
+  $("sumTitle").style.backgroundImage = tintStyle(lane.color, 3);
+  $("sumTitle").style.cssText += ";border-radius:7px;padding:2px 7px;margin-left:-7px";
+  $("sumSub").textContent = !runs.length
+    ? "Nothing recorded on this track yet."
+    : short(runs[0].date)+" – "+short(runs[runs.length-1].date)
+      + " · " + (dayDiff(runs[0].date, runs[runs.length-1].date)+1) + " days"
+      + " · " + runs.length + " task" + (runs.length===1?"":"s")
+      + " · " + done + " ticked"
+      + (notes ? " · "+notes+" with notes" : "");
+
+  $("sumText").value = lane.summary || "";
+
+  const tl = $("sumTimeline");
+  tl.textContent = "";
+  if (!runs.length){
+    const n = document.createElement("div");
+    n.className = "none"; n.textContent = "No days to show.";
+    tl.append(n);
+  }
+  let day = "";
+  runs.forEach(e=>{
+    if (e.date !== day){
+      day = e.date;
+      const h = document.createElement("div");
+      h.className = "d"; h.textContent = short(day)+" "+wd(day);
+      tl.append(h);
+    }
+    const r = document.createElement("div");
+    r.className = "e"+(e.done?" done":"");
+    r.textContent = (e.done?"✓ ":"○ ")+e.text;
+    tl.append(r);
+    if (e.note){
+      const nt = document.createElement("div");
+      nt.className = "nt"; nt.textContent = e.note;
+      tl.append(nt);
+    }
+  });
+
+  paintSumDone();
+  $("sumDlg").showModal();
+  setTimeout(()=>$("sumText").focus(), 40);
+}
+
+/* Plain text, so it drops into the Word planner or a lab book unchanged. */
+function summaryText(lane){
+  const runs = trackRuns(lane.id);
+  const done = runs.filter(e=>e.done).length;
+  const out = [];
+  out.push(lane.name + (lane.complete ? "  [complete]" : ""));
+  out.push("=".repeat(lane.name.length));
+  if (runs.length){
+    out.push(fullDate(runs[0].date)+" – "+fullDate(runs[runs.length-1].date)
+      + "  ·  " + runs.length + " task" + (runs.length===1?"":"s")
+      + ", " + done + " ticked");
+  }
+  out.push("");
+  if (lane.summary){ out.push("Outcome"); out.push(lane.summary); out.push(""); }
+  out.push("Day by day");
+  if (!runs.length) out.push("  (nothing recorded)");
+  let day = "";
+  runs.forEach(e=>{
+    if (e.date !== day){ day = e.date; out.push(""); out.push(fullDate(day)+" "+wd(day)); }
+    out.push("  "+(e.done?"[x] ":"[ ] ")+e.text);
+    if (e.note) e.note.split("\n").forEach(l=>out.push("      "+l));
+  });
+  return out.join("\n");
+}
+const fullDate = s => s.slice(8,10)+"/"+s.slice(5,7)+"/"+s.slice(0,4);
+
+
+/* Done means done: the track stops counting as idle, its leftovers stop
+   nagging from the open lists, and the board greys it back. */
+function paintSumDone(){
+  if (!sumCtx) return;
+  const lane = lanes.find(l=>l.id===sumCtx.id) || sumCtx;
+  sumCtx = lane;
+  $("sumDone").textContent = lane.complete ? "Reopen this track" : "Mark complete";
+  $("sumDone").title = lane.complete
+    ? "Put it back among the running experiments"
+    : "This experiment is finished — stop counting it as running";
+}
+
+$("sumDone").onclick = () => {
+  if (!sumCtx) return;
+  const lane = sumCtx, was = !!lane.complete;
+  patch("lanes", lane.id, {complete: !was, completedAt: was ? null : Date.now()});
+  pushUndo(was ? "Reopened “"+lane.name+"”" : "Marked “"+lane.name+"” complete",
+           () => patch("lanes", lane.id, {complete: was}));
+  setTimeout(paintSumDone, 60);
+};
+
+$("sumCopy").onclick = async () => {
+  if (!sumCtx) return;
+  const lane = lanes.find(l=>l.id===sumCtx.id) || sumCtx;
+  const draft = $("sumText").value.trim();
+  const text = summaryText(Object.assign({}, lane, {summary:draft}));
+  try {
+    await navigator.clipboard.writeText(text);
+    alertish("Write-up copied — paste it wherever you keep records.");
+  } catch(e){
+    alertish("Clipboard blocked — select the text in the box and copy it.");
+  }
+};
+
+$("sumDlg").addEventListener("close", ()=>{
+  if ($("sumDlg").returnValue !== "save" || !sumCtx) return;
+  const v = $("sumText").value.trim();
+  const was = sumCtx.summary || "";
+  if (v === was) return;
+  const id = sumCtx.id;
+  patch("lanes", id, {summary:v, summarisedAt: v ? Date.now() : null});
+  pushUndo(v ? "Wrote up “"+sumCtx.name+"”" : "Cleared the write-up",
+           () => patch("lanes", id, {summary:was}));
+});
+
+
+function pickLaneFor(node, e){
+  const sel = document.createElement("select");
+  sel.style.cssText = "font-size:11px;padding:1px 4px;border:1px solid var(--accent);"
+    + "border-radius:999px;background:var(--panel);color:var(--ink);margin-left:5px";
+  const none = document.createElement("option");
+  none.value = ""; none.textContent = "no track"; sel.append(none);
+  lanes.filter(l=>boardOf(l)===curBoard).forEach(l=>{
+    const o = document.createElement("option");
+    o.value = l.id; o.textContent = l.name; sel.append(o);
+  });
+  sel.value = e.lane || "";
+  node.replaceWith(sel);
+  sel.focus();
+  const commit = () => {
+    const v = sel.value, was = e.lane || "";
+    if (v === was){ paint(); return; }
+    patch("entries", e.id, {lane:v, board:curBoard, updated:Date.now()});
+    pushUndo(v ? "Moved to “"+laneName(v)+"”" : "Taken off its track",
+             () => patch("entries", e.id, {lane:was}));
+  };
+  sel.onchange = commit;
+  sel.onblur = () => { if (sel.isConnected) paint(); };
+}
+
+/* ------------------------------------ the standing list: orders and odds */
+/* Not tied to a day or a track - things to buy, strains to request, jobs
+   that are not an experiment. */
+function paintSupplies(){
+  const list = $("supList");
+  list.textContent = "";
+  const items = supplies.slice()
+    .sort((a,b)=>(a.done?1:0)-(b.done?1:0) || (a.created||0)-(b.created||0));
+  const open = items.filter(s=>!s.done).length;
+  $("supCount").textContent = open ? open+" open" : "";
+  $("supClearWrap").classList.toggle("hide", items.length === open);
+  if (!items.length){
+    const li = document.createElement("li");
+    li.className = "sub"; li.style.padding = "4px 0";
+    li.textContent = "Nothing on the list.";
+    list.append(li);
+    return;
+  }
+  items.forEach(s=>{
+    const li = document.createElement("li");
+    li.className = "t";
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.checked = !!s.done;
+    cb.onchange = () => patch("supplies", s.id, {done:cb.checked, updated:Date.now()});
+    const txt = document.createElement("span");
+    txt.className = "txt" + (s.done ? " sup-done" : "");
+    txt.textContent = s.text;
+    txt.title = "Click to edit";
+    txt.onclick = () => editSupply(txt, s);
+    const x = document.createElement("button");
+    x.className = "x"; x.type = "button"; x.textContent = "✕"; x.title = "Delete";
+    x.onclick = async () => {
+      const snap = {text:s.text, done:!!s.done, created:s.created};
+      await remove("supplies", s.id);
+      pushUndo("Deleted “"+s.text.slice(0,40)+"”", () => save("supplies", s.id, snap));
+    };
+    li.append(cb, txt, x);
+    list.append(li);
+  });
+}
+
+function editSupply(node, s){
+  const inp = document.createElement("input");
+  inp.value = s.text;
+  inp.style.cssText = "width:100%;padding:5px 8px;border:1px solid var(--accent);"
+    + "border-radius:7px;background:var(--sunk);color:var(--ink)";
+  node.replaceWith(inp);
+  inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
+  const commit = () => {
+    const v = inp.value.trim();
+    if (v && v !== s.text) patch("supplies", s.id, {text:v, updated:Date.now()});
+    else paint();
+  };
+  inp.onblur = commit;
+  inp.onkeydown = ev => {
+    if (ev.key==="Enter"){ ev.preventDefault(); inp.blur(); }
+    if (ev.key==="Escape"){ inp.onblur = null; paint(); }
+  };
+}
+
+function addSupply(){
+  const v = $("supText").value.trim();
+  if (!v) return;
+  const id = uuid();
+  save("supplies", id, {text:v, done:false, created:Date.now()});
+  $("supText").value = "";
+  pushUndo("Added “"+v.slice(0,40)+"”", () => remove("supplies", id));
+}
+$("supAdd").onclick = addSupply;
+$("supText").addEventListener("keydown", e=>{ if (e.key==="Enter") addSupply(); });
+$("supClear").onclick = async () => {
+  const done = supplies.filter(s=>s.done);
+  if (!done.length) return;
+  const ok = await ask("Clear "+done.length+" ticked item"+(done.length===1?"":"s")+"?",
+                       "They leave the list. You can undo this.", "Clear");
+  if (!ok) return;
+  const snaps = done.map(s=>({id:s.id, data:{text:s.text, done:true, created:s.created}}));
+  await Promise.all(snaps.map(s=>remove("supplies", s.id)));
+  pushUndo("Cleared "+snaps.length+" item"+(snaps.length===1?"":"s"),
+           () => Promise.all(snaps.map(s=>save("supplies", s.id, s.data))));
+};
+
+/* ------------------------------------------------- the same thing, repeatedly */
+/* Two panels, as asked for: which days, which months. They multiply. Tick
+   Tuesday and tick December and January and you get every Tuesday in both.
+   Tick April as well and you get those too, without touching anything else.
+   What lands on each date is either one task or a whole protocol. */
+const WDAY  = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const WDNUM = [1,2,3,4,5,6,0];                      // Date.getDay() values
+const MON   = ["Jan","Feb","Mar","Apr","May","Jun",
+               "Jul","Aug","Sep","Oct","Nov","Dec"];
+
+let rep = null;
+function monthKey(iso){ return iso.slice(0,7); }
+function monthStart(key){ return key+"-01"; }
+function monthEnd(key){
+  const y = +key.slice(0,4), m = +key.slice(5,7);
+  const d = new Date(Date.UTC(y, m, 0));            // day 0 of next month
+  return key+"-"+String(d.getUTCDate()).padStart(2,"0");
+}
+
+function repDates(){
+  if (!rep || !rep.months.size) return [];
+  const keys = [...rep.months].sort();
+  let from = monthStart(keys[0]);
+  const to = monthEnd(keys[keys.length-1]);
+  if (from < rep.start) from = rep.start;           // never schedule backwards
+  if (from > to) return [];
+
+  const out = [];
+  if (rep.mode === "interval"){
+    const n = Math.max(1, Math.min(60, rep.everyN|0));
+    for (let d = from; d <= to; d = addDays(d, n))
+      if (rep.months.has(monthKey(d))) out.push(d);
+    return out;
+  }
+  if (!rep.days.size) return [];
+  let weekOfFirst = null;
+  for (let d = from; d <= to; d = addDays(d, 1)){
+    if (!rep.months.has(monthKey(d))) continue;
+    if (!rep.days.has(fromIso(d).getDay())) continue;
+    const wk = Math.floor(dayDiff("2020-01-06", d) / 7);   // a Monday
+    if (weekOfFirst === null) weekOfFirst = wk;
+    if ((wk - weekOfFirst) % Math.max(1, rep.everyWeeks)) continue;
+    out.push(d);
+  }
+  return out;
+}
+
+function openRepeat(lane, date){
+  const from = date || todayIso();
+  rep = {mode:"weekdays", days:new Set(), everyWeeks:1, everyN:2,
+         months:new Set([monthKey(from)]), start: from < todayIso() ? from : todayIso()};
+  if (date) rep.start = date;
+  rep.days.add(fromIso(from).getDay());             // start from the day you came from
+
+  $("repText").value = "";
+  paintRepWhat("task");
+
+  const ls = $("repLane");
+  ls.textContent = "";
+  const none = document.createElement("option");
+  none.value = ""; none.textContent = "no track"; ls.append(none);
+  lanes.filter(l=>boardOf(l)===curBoard).forEach(l=>{
+    const o = document.createElement("option");
+    o.value = l.id; o.textContent = l.name; ls.append(o);
+  });
+  ls.value = lane ? lane.id : "";
+
+  const ps = $("repProto");
+  ps.textContent = "";
+  templates.slice().sort((a,b)=>a.name.localeCompare(b.name)).forEach(tp=>{
+    const o = document.createElement("option");
+    o.value = tp.id; o.textContent = tp.name+" ("+tp.steps.length+" steps)";
+    ps.append(o);
+  });
+
+  paintRepDays(); paintRepMonths(); paintRepPreview();
+  $("repDlg").showModal();
+  setTimeout(()=>$("repText").focus(), 40);
+}
+
+function chip(label, on, onClick, small){
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "chip"+(on?" on":"")+(small?" sm":"");
+  b.textContent = label;
+  b.onclick = onClick;
+  return b;
+}
+
+function paintRepWhat(what){
+  rep.what = what;
+  [...$("repWhat").children].forEach(b=>
+    b.classList.toggle("on", b.dataset.what===what));
+  $("repTaskWrap").classList.toggle("hide", what!=="task");
+  $("repProtoWrap").classList.toggle("hide", what!=="proto");
+}
+
+function paintRepDays(){
+  [...$("repMode").children].forEach(b=>
+    b.classList.toggle("on", b.dataset.mode===rep.mode));
+  $("repWeekWrap").classList.toggle("hide", rep.mode!=="weekdays");
+  $("repIntervalWrap").classList.toggle("hide", rep.mode!=="interval");
+
+  const box = $("repDays"); box.textContent = "";
+  WDAY.forEach((n,i)=>{
+    const num = WDNUM[i];
+    box.append(chip(n, rep.days.has(num), ()=>{
+      rep.days.has(num) ? rep.days.delete(num) : rep.days.add(num);
+      paintRepDays(); paintRepPreview();
+    }));
+  });
+  box.append(chip("weekdays", false, ()=>{
+    rep.days = new Set([1,2,3,4,5]); paintRepDays(); paintRepPreview();
+  }, true));
+  box.append(chip("clear", false, ()=>{
+    rep.days = new Set(); paintRepDays(); paintRepPreview();
+  }, true));
+
+  const ev = $("repEvery"); ev.textContent = "";
+  [[1,"every week"],[2,"every 2nd week"],[3,"every 3rd week"],[4,"every 4th week"]]
+    .forEach(([n,label])=>{
+      ev.append(chip(label, rep.everyWeeks===n, ()=>{
+        rep.everyWeeks = n; paintRepDays(); paintRepPreview();
+      }, true));
+    });
+}
+
+function paintRepMonths(){
+  const box = $("repMonths"); box.textContent = "";
+  const t0 = todayIso();
+  let y = +t0.slice(0,4), m = +t0.slice(5,7);
+  for (let i=0; i<18; i++){
+    const key = y+"-"+String(m).padStart(2,"0");
+    const label = MON[m-1]
+      + (y !== +t0.slice(0,4) ? " "+String(y).slice(2) : "");   // only later years
+    box.append(chip(label, rep.months.has(key), ()=>{
+      rep.months.has(key) ? rep.months.delete(key) : rep.months.add(key);
+      paintRepMonths(); paintRepPreview();
+    }));
+    m++; if (m>12){ m=1; y++; }
+  }
+  const q = $("repMonthQuick"); q.textContent = "";
+  const pick = n => {
+    rep.months = new Set();
+    let yy = +t0.slice(0,4), mm = +t0.slice(5,7);
+    for (let i=0;i<n;i++){
+      rep.months.add(yy+"-"+String(mm).padStart(2,"0"));
+      mm++; if (mm>12){ mm=1; yy++; }
+    }
+    paintRepMonths(); paintRepPreview();
+  };
+  q.append(chip("this month", false, ()=>pick(1), true));
+  q.append(chip("next 2 months", false, ()=>pick(2), true));
+  q.append(chip("next 3 months", false, ()=>pick(3), true));
+  q.append(chip("next 6 months", false, ()=>pick(6), true));
+  q.append(chip("none", false, ()=>{
+    rep.months = new Set(); paintRepMonths(); paintRepPreview();
+  }, true));
+}
+
+function paintRepPreview(){
+  const dates = repDates();
+  const box = $("repPrev");
+  box.textContent = "";
+  if (!dates.length){
+    box.textContent = rep.months.size
+      ? "No dates match yet — pick at least one day."
+      : "Pick at least one month.";
+    $("repAdd").disabled = true;
+    return;
+  }
+  $("repAdd").disabled = false;
+  const steps = rep.what==="proto"
+    ? (templates.find(x=>x.id===$("repProto").value) || {steps:[]}).steps.length
+    : 1;
+  const b = document.createElement("b");
+  b.textContent = rep.what==="proto"
+    ? dates.length+" run"+(dates.length===1?"":"s")+" · "+(dates.length*steps)+" tasks"
+    : dates.length+" task"+(dates.length===1?"":"s");
+  box.append(b, document.createTextNode(" — "
+    + dates.slice(0,6).map(short).join(", ")
+    + (dates.length>6 ? " … " + short(dates[dates.length-1]) : "")));
+  $("repAdd").textContent = "Add them";
+}
+
+[...$("repWhat").children].forEach(b=>
+  b.onclick = () => { paintRepWhat(b.dataset.what); paintRepPreview(); });
+[...$("repMode").children].forEach(b=>
+  b.onclick = () => { rep.mode = b.dataset.mode; paintRepDays(); paintRepPreview(); });
+$("repN").addEventListener("input", ()=>{
+  rep.everyN = +$("repN").value || 1; paintRepPreview();
+});
+$("repText").addEventListener("input", paintRepPreview);
+$("repProto").addEventListener("change", paintRepPreview);
+
+$("repAdd").onclick = async () => {
+  const dates = repDates();
+  if (!dates.length) return;
+  const laneId = $("repLane").value || "";
+  let ids = [], what = "";
+
+  if (rep.what === "proto"){
+    const tp = templates.find(x=>x.id===$("repProto").value);
+    if (!tp){ alertish("Pick a protocol first."); return; }
+    if (!laneId){ alertish("A protocol needs a track to sit on."); return; }
+    dates.forEach(d => tp.steps.forEach(s =>
+      ids.push(addEntry(s.text, laneId, addDays(d, (s.day||1)-1)))));
+    what = tp.name+" × "+dates.length;
+  } else {
+    const text = $("repText").value.trim();
+    if (!text){ alertish("Type what the task is first."); return; }
+    dates.forEach(d => ids.push(addEntry(text, laneId, d)));
+    what = "“"+text.slice(0,30)+(text.length>30?"…":"")+"” × "+dates.length;
+  }
+
+  $("repDlg").close("added");
+  pushUndo("Added "+what, () => Promise.all(ids.map(id=>remove("entries", id))));
+  anchor = addDays(dates[0], -2);                   // show where they landed
+  paint();
+};
+
+$("repeatBtn").onclick = () => openRepeat(
+  lanes.find(l=>l.id===$("quickLane").value) || null, todayIso());
+$("cellRepeat").onclick = () => {
+  if (!cellCtx) return;
+  const lane = cellCtx.lane, date = cellCtx.date;
+  const typed = $("cellText").value.trim();
+  $("cellDlg").close("repeat");
+  openRepeat(lane, date);
+  if (typed) { $("repText").value = typed; paintRepPreview(); }
+};
+
+/* ------------------------------------------------ a soft shade per track */
+/* The tints are translucent, so one set reads on both the light and the dark
+   background, and the weekend shading and today's outline still come through.
+   Stacking the same layer twice doubles it, which is how the name cell comes
+   out stronger than the days. */
+const TINTS = 8;
+function tintStyle(n, layers){
+  if (!n) return "";
+  const v = "var(--c"+n+")";
+  return Array(layers).fill("linear-gradient("+v+","+v+")").join(",");
+}
+function laneTint(id){
+  const l = lanes.find(x=>x.id===id);
+  return (l && l.color) || 0;
+}
+
+/* A track's mark is set by hand: what I need to know at a glance when I look
+   at the board, and nothing the task dates can tell me on their own. The dot
+   only appears on hover until one is set, so unmarked tracks stay quiet. */
+const FLAGS = [
+  {k:"hot",   c:"--f1", label:"High priority"},
+  {k:"wrong", c:"--f2", label:"Something went wrong"},
+  {k:"resch", c:"--f3", label:"Needs rescheduling"},
+  {k:"wait",  c:"--f4", label:"Waiting on something"},
+  {k:"ok",    c:"--f5", label:"Running fine"},
+];
+const flagOf = k => FLAGS.find(f=>f.k===k) || null;
+function laneFlag(id){ const l = lanes.find(x=>x.id===id); return (l && l.flag) || ""; }
+
+/* Hovering a day shows what is on it, so I can read a week off the board
+   without opening each square. It waits a moment, so sweeping the mouse
+   across the grid stays quiet, and it never appears mid-drag. */
+let peek = null, peekT = null, peekKey = "";
+function hidePeek(){
+  clearTimeout(peekT); peekT = null; peekKey = "";
+  if (peek){ peek.remove(); peek = null; }
+}
+function buildPeek(lane, date, here){
+  const box = document.createElement("div");
+  box.className = "peek";
+  const h = document.createElement("h4");
+  h.textContent = WDAY[(fromIso(date).getDay()+6)%7] + " " + fullDate(date)
+                  + " · " + lane.name;
+  box.append(h);
+  const ul = document.createElement("ul");
+  for (const e of here.slice(0,7)){
+    const li = document.createElement("li");
+    const i = document.createElement("i");
+    i.className = e.done ? "done" : (date < todayIso() ? "over" : "");
+    const sp = document.createElement("span");
+    const t = document.createElement("span");
+    t.textContent = e.text;
+    if (e.done) t.className = "dn";
+    sp.append(t);
+    if (e.note){
+      const n = document.createElement("span");
+      n.className = "nt";
+      n.textContent = e.note.length > 180 ? e.note.slice(0,180)+"…" : e.note;
+      sp.append(n);
+    }
+    li.append(i, sp);
+    ul.append(li);
+  }
+  box.append(ul);
+  if (here.length > 7){
+    const tail = document.createElement("div");
+    tail.className = "tail";
+    tail.textContent = "and "+(here.length-7)+" more";
+    box.append(tail);
+  }
+  return box;
+}
+function showPeek(cell, lane, date){
+  const here = entries.filter(e=>e.lane===lane.id && e.date===date)
+                      .sort((a,b)=>(a.created||0)-(b.created||0));
+  if (!here.length) return;
+  peek = buildPeek(lane, date, here);
+  document.body.append(peek);
+  const r = cell.getBoundingClientRect();
+  const w = peek.offsetWidth, h = peek.offsetHeight;
+  let x = r.left + r.width/2 - w/2, y = r.bottom + 8;
+  if (y + h > innerHeight - 8) y = Math.max(8, r.top - h - 8);
+  if (x + w > innerWidth - 8) x = innerWidth - w - 8;
+  peek.style.left = Math.max(8, x) + "px";
+  peek.style.top  = y + "px";
+}
+function wantPeek(cell, lane, date){
+  if (dragging || pasting) return;
+  if (document.querySelector("dialog[open]")) return;
+  const key = lane.id + date;
+  if (key === peekKey) return;
+  hidePeek();
+  peekKey = key;
+  peekT = setTimeout(()=>{ peekT = null; showPeek(cell, lane, date); }, 300);
+}
+document.addEventListener("mousedown", hidePeek, true);
+document.addEventListener("scroll", hidePeek, true);
+window.addEventListener("blur", hidePeek);
+
+let pop = null;
+function closePop(){ if (pop){ pop.remove(); pop = null; } }
+document.addEventListener("mousedown", ev => {
+  if (pop && !pop.contains(ev.target)) closePop();
+}, true);
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") closePop(); });
+window.addEventListener("resize", closePop);
+
+function setFlag(lane, k){
+  const was = lane.flag || "";
+  if (k === was) return;
+  patch("lanes", lane.id, {flag:k});
+  const f = flagOf(k);
+  pushUndo(f ? "Marked “"+lane.name+"” — "+f.label.toLowerCase()
+             : "Took the mark off “"+lane.name+"”",
+           () => patch("lanes", lane.id, {flag:was}));
+}
+
+function openFlagMenu(node, lane){
+  closePop();
+  pop = document.createElement("div");
+  pop.className = "pop";
+  const h = document.createElement("div");
+  h.className = "ph"; h.textContent = "Mark this track";
+  pop.append(h);
+  const row = (k, label, colour) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    if ((lane.flag||"") === k) b.classList.add("on");
+    const i = document.createElement("i");
+    if (colour) i.style.background = "var("+colour+")";
+    const t = document.createElement("span"); t.textContent = label;
+    b.append(i, t);
+    b.onclick = () => { closePop(); setFlag(lane, k); };
+    pop.append(b);
+  };
+  FLAGS.forEach(f => row(f.k, f.label, f.c));
+  row("", "No mark", null);
+  document.body.append(pop);
+  const r = node.getBoundingClientRect(), w = pop.offsetWidth, h2 = pop.offsetHeight;
+  let x = r.left - 6, y = r.bottom + 6;
+  if (x + w > innerWidth - 8)  x = innerWidth - w - 8;
+  if (y + h2 > innerHeight - 8) y = Math.max(8, r.top - h2 - 6);
+  pop.style.left = Math.max(8, x) + "px";
+  pop.style.top  = y + "px";
+}
+
+function flagButton(lane){
+  const b = document.createElement("button");
+  b.type = "button";
+  const f = flagOf(lane.flag);
+  b.className = "flag" + (f ? " set" : "");
+  if (f) b.style.background = "var("+f.c+")";
+  b.title = f ? f.label + " — click to change" : "Mark this track";
+  b.onmousedown = ev => ev.stopPropagation();
+  b.onclick = ev => { ev.stopPropagation(); openFlagMenu(b, lane); };
+  return b;
+}
+
+let tintPick = 0;
+function paintLaneTint(){
+  const box = $("laneTint");
+  box.textContent = "";
+  for (let n=0; n<=TINTS; n++){
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "swatch"+(n===0?" none":"")+(tintPick===n?" on":"");
+    b.style.backgroundImage = tintStyle(n, 6);
+    b.title = n===0 ? "No shade" : "Shade "+n;
+    b.onclick = () => { tintPick = n; paintLaneTint(); };
+    box.append(b);
+  }
+}
+
+let boardCtx = null;
+function openBoard(board){
+  boardCtx = board;
+  $("boardTitle").textContent = board ? "Rename project" : "New project";
+  const n = board ? lanes.filter(l=>boardOf(l)===board.id).length : 0;
+  $("boardSub").textContent = board
+    ? n+" track"+(n===1?"":"s")+" live here."
+    : "Each project gets its own tracks, tasks and board. Protocols are shared.";
+  $("boardName").value = board ? board.name : "";
+  $("boardDelete").classList.toggle("hide", !board);
+  $("boardDlg").showModal();
+  setTimeout(()=>$("boardName").focus(), 40);
+}
+$("boardDelete").onclick = async () => {
+  if (!boardCtx) return;
+  const b = boardCtx;
+  const n = lanes.filter(l=>boardOf(l)===b.id).length;
+  if (boards.length <= 1){
+    $("boardDlg").close("cancel");
+    alertish("That's your only project — rename it instead of deleting it.");
+    return;
+  }
+  $("boardDlg").close("deleted");
+  const ok = await ask(
+    "Delete the project “"+b.name+"”?",
+    n ? "Its "+n+" track"+(n===1?"":"s")+" and their entries stay in the database "
+        + "but stop showing. You can undo this."
+      : "It has no tracks. You can undo this.",
+    "Delete project");
+  if (!ok) return;
+  await patch("boards", b.id, {archived:true});
+  if (curBoard === b.id) curBoard = null;
+  pushUndo("Deleted project “"+b.name+"”",
+           () => patch("boards", b.id, {archived:false}));
+};
+$("boardDlg").addEventListener("close", ()=>{
+  if ($("boardDlg").returnValue!=="save") return;
+  const name = $("boardName").value.trim();
+  if (!name) return;
+  if (boardCtx){ patch("boards", boardCtx.id, {name}); return; }
+  const id = uuid();
+  save("boards", id, {name, order:boards.length, archived:false, created:Date.now()});
+  curBoard = id;
+  try { localStorage.setItem("board-current", id); } catch(e){}
+  pushUndo("Added project “"+name+"”", () => remove("boards", id));
+});
+
+let laneCtx = null;
+function openLane(lane){
+  laneCtx = lane;
+  $("laneTitle").textContent = lane ? "Edit track" : "New track";
+  $("laneName").value = lane ? lane.name : "";
+  const sel = $("laneBoard");
+  sel.textContent = "";
+  for (const id of boardIds()){
+    const o = document.createElement("option");
+    o.value = id; o.textContent = boardName(id); sel.append(o);
+  }
+  sel.value = lane ? boardOf(lane) : curBoard;
+  tintPick = lane ? (lane.color||0) : 0;
+  paintLaneTint();
+  $("laneDelete").classList.toggle("hide", !lane);
+  $("laneDlg").showModal();
+  setTimeout(()=>$("laneName").focus(), 40);
+}
+$("laneDelete").onclick = async () => {
+  if (!laneCtx) return;
+  const lane = laneCtx;
+  const n = entries.filter(e=>e.lane===lane.id).length;
+  $("laneDlg").close("deleted");
+  const ok = await ask(
+    "Delete the track “"+lane.name+"”?",
+    n ? "Its "+n+" entr"+(n===1?"y":"ies")+" stay in the database but stop showing "
+        + "on the board. You can undo this."
+      : "It has no entries. You can undo this.",
+    "Delete track");
+  if (!ok) return;
+  await patch("lanes", lane.id, {archived:true});
+  pushUndo("Deleted track “"+lane.name+"”",
+           () => patch("lanes", lane.id, {archived:false}));
+};
+$("laneDlg").addEventListener("close", ()=>{
+  if ($("laneDlg").returnValue!=="save") return;
+  const name = $("laneName").value.trim();
+  const board = $("laneBoard").value || curBoard;
+  if (!name) return;
+  if (laneCtx){
+    const was = boardOf(laneCtx), id = laneCtx.id;
+    patch("lanes", id, {name, board, color:tintPick});
+    if (was !== board){
+      // its tasks follow the track, so move any loose ones too
+      entries.filter(e=>e.lane===id).forEach(e=>patch("entries", e.id, {board}));
+      pushUndo("Moved “"+name+"” to "+boardName(board),
+               () => patch("lanes", id, {board:was}));
+    }
+  }
+  else save("lanes", uuid(), {name, order:lanes.length, board, color:tintPick,
+                              archived:false, created:Date.now()});
+});
+
+/* ----------------------------------------------------------- protocols */
+let selTpl = null;   // id of the protocol being edited
+
+function tplSpan(t){
+  const ds = t.steps.map(s=>s.day);
+  return Math.max(...ds) - Math.min(...ds) + 1;
+}
+
+/* Drop a whole protocol onto one track, starting on one day. Step day 1 is
+   the day you insert it, so the offset is day-1. */
+function applyTemplate(t, laneId, start, label){
+  if (!t || !laneId) return 0;
+  const ids = t.steps.map(s=>addEntry(s.text, laneId, addDays(start, (s.day||1)-1)));
+  pushUndo(label || ("Inserted "+ids.length+" steps"),
+           () => Promise.all(ids.map(id=>remove("entries", id))));
+  return ids.length;
+}
+
+function stepRow(day, text){
+  const row = document.createElement("div"); row.className="step";
+  const lab = document.createElement("span");
+  lab.className="sub"; lab.textContent="day";
+  const n = document.createElement("input");
+  n.type="number"; n.min="1"; n.value = day ?? 1; n.title="which day of the protocol";
+  n.style.width="64px"; n.style.flex="none";
+  const t = document.createElement("input");
+  t.type="text"; t.value = text || ""; t.placeholder="what to do";
+  const x = document.createElement("button");
+  x.type="button"; x.className="btn sm"; x.textContent="✕";
+  x.onclick = ()=>row.remove();
+  row.append(lab,n,t,x);
+  return row;
+}
+$("tplAddStep").onclick = () => {
+  const rows = $("tplSteps").children;
+  const last = rows.length
+    ? Number(rows[rows.length-1].querySelector("input[type=number]").value) : 0;
+  $("tplSteps").append(stepRow(last+1, ""));
+};
+function readSteps(){
+  return Array.from($("tplSteps").children).map(r=>({
+    day: Number(r.querySelector("input[type=number]").value) || 1,
+    text: r.querySelector("input[type=text]").value.trim()
+  })).filter(s=>s.text).sort((a,b)=>a.day-b.day);
+}
+
+function fillTemplateList(){
+  const box = $("tplList"); if (!box) return;
+  box.textContent = "";
+  if (!templates.length){
+    const d = document.createElement("div");
+    d.className="pi"; d.style.cursor="default";
+    const n = document.createElement("span");
+    n.className="nm sub"; n.textContent="No protocols saved yet — write one below.";
+    d.append(n); box.append(d);
+    return;
+  }
+  templates.slice().sort((a,b)=>a.name.localeCompare(b.name)).forEach(t=>{
+    const d = document.createElement("div");
+    d.className = "pi"+(t.id===selTpl?" on":"");
+    const n = document.createElement("span");
+    n.className="nm"; n.textContent = t.name;
+    const c = document.createElement("span");
+    c.className="ct";
+    c.textContent = t.steps.length+(t.steps.length===1?" step · ":" steps · ")
+      +tplSpan(t)+(tplSpan(t)===1?" day":" days");
+    const e = document.createElement("span");
+    e.className="ct"; e.textContent = "edit ›";
+    e.style.color = "var(--accent)";
+    d.append(n,c,e);
+    d.onclick = () => pickTemplate(t.id);
+    box.append(d);
+  });
+}
+
+/* What is in the editor right now, for the unsaved-changes check. */
+function editorState(){
+  return JSON.stringify({name:$("tplName").value.trim(), steps:readSteps()});
+}
+let loadedState = "";
+function isDirty(){ return editorState() !== loadedState; }
+
+async function pickTemplate(id){
+  if (id === selTpl) return;
+  if (isDirty() && ($("tplName").value.trim() || readSteps().length)){
+    const keep = await ask(
+      "Leave unsaved changes?",
+      (selTpl ? "Your edits to this protocol" : "This new protocol")
+        + " haven't been saved. Switching now loses them.",
+      "Discard changes");
+    if (!keep) return;
+  }
+  selTpl = id;
+  fillTemplateList();
+  loadTemplate();
+}
+
+function loadTemplate(){
+  const t = templates.find(x=>x.id===selTpl);
+  $("tplName").value = t ? t.name : "";
+  $("tplSteps").textContent="";
+  (t && t.steps.length ? t.steps : [{day:1,text:""}])
+    .forEach(s=>$("tplSteps").append(stepRow(s.day, s.text)));
+  loadedState = editorState();
+  paintEditorHead();
+}
+
+/* Say plainly which protocol the editor is pointed at. */
+function paintEditorHead(){
+  const t = templates.find(x=>x.id===selTpl);
+  const h = $("tplEditHead");
+  if (h) h.textContent = t ? "Editing “"+t.name+"”" : "New protocol";
+  const b = $("tplSave");
+  if (b) b.textContent = t ? "Save changes" : "Create protocol";
+}
+
+$("tplNew").onclick = async () => {
+  if (selTpl === null && !isDirty()) { $("tplName").focus(); return; }
+  await pickTemplate(null);
+  $("tplName").focus();
+};
+$("tplDup").onclick = () => {
+  const name = ($("tplName").value.trim() || "protocol") + " (copy)";
+  const steps = readSteps();
+  if (!steps.length){ alertish("Nothing to duplicate."); return; }
+  const id = uuid();
+  selTpl = id;
+  save("templates", id, {name, steps, updated:Date.now()});
+  alertish("Duplicated as “"+name+"”.");
+};
+$("tplDel").onclick = async () => {
+  if (!selTpl){ alertish("Pick a protocol in the list first."); return; }
+  const t = templates.find(x=>x.id===selTpl);
+  if (!t) return;
+  const id = selTpl;
+  const snap = {name:t.name, steps:t.steps, updated:t.updated};
+  const ok = await ask(
+    "Delete the protocol “"+t.name+"”?",
+    "Its "+t.steps.length+" steps go with it. Entries you already inserted from "
+    + "it stay on the board. You can undo this.",
+    "Delete protocol");
+  if (!ok) return;
+  await remove("templates", id);
+  selTpl = null;
+  loadTemplate();
+  fillTemplateList();
+  pushUndo("Deleted protocol “"+t.name+"”",
+           () => save("templates", id, snap));
+};
+$("tplSave").onclick = () => {
+  const name = $("tplName").value.trim();
+  const steps = readSteps();
+  if (!name || !steps.length){
+    alertish("A protocol needs a name and at least one step."); return;
+  }
+  const making = !selTpl;
+  const id = selTpl || uuid();
+  selTpl = id;
+  save("templates", id, {name, steps, updated:Date.now()});
+  loadedState = editorState();
+  paintEditorHead();
+  alertish((making ? "Created “" : "Saved “")+name+"”.");
+};
+$("tplBtn").onclick = () => {
+  if (!selTpl || !templates.some(t=>t.id===selTpl))
+    selTpl = templates.length
+      ? templates.slice().sort((a,b)=>a.name.localeCompare(b.name))[0].id
+      : null;
+  fillTemplateList(); loadTemplate(); fillLanePickers();
+  $("tplDate").value = todayIso();
+  $("tplDlg").showModal();
+};
+$("tplDlg").addEventListener("close", ()=>{
+  if ($("tplDlg").returnValue!=="apply") return;
+  const steps = readSteps();
+  const laneId = $("tplLane").value;
+  const start = $("tplDate").value || todayIso();
+  if (!steps.length || !laneId){
+    alertish("Pick a track and add at least one step."); return;
+  }
+  applyTemplate({steps}, laneId, start,
+    "Added "+steps.length+" steps to "+laneName(laneId));
+});
+
+/* -------------------------------------------------------------- chrome */
+$("quickAdd").onclick = () => {
+  const v = $("quickText").value.trim();
+  if (!v) return;
+  addEntry(v, $("quickLane").value, todayIso());
+  $("quickText").value = "";
+  $("quickText").focus();
+};
+$("quickText").addEventListener("keydown", e=>{
+  if (e.key==="Enter"){ e.preventDefault(); $("quickAdd").click(); }
+});
+$("carryAll").onclick = async () => {
+  const t = todayIso();
+  const moved = entries.filter(e=>!e.done && e.date<t && onBoard(e))
+    .map(e=>({id:e.id, was:e.date}));
+  if (!moved.length) return;
+  await Promise.all(moved.map(m=>patch("entries", m.id, {date:t, updated:Date.now()})));
+  pushUndo("Moved "+moved.length+" unfinished task"+(moved.length===1?"":"s")+" to today",
+    () => Promise.all(moved.map(m=>patch("entries", m.id, {date:m.was, updated:Date.now()}))));
+};
+$("addLane").onclick = () => openLane(null);
+$("prev").onclick = () => { anchor = addDays(anchor, -7); paint(); };
+$("next").onclick = () => { anchor = addDays(anchor, 7); paint(); };
+$("today").onclick = () => { anchor = addDays(todayIso(), -(span-7)); paint(); };
+$("hideQuiet").onchange = e => { hideQuiet = e.target.checked; paint(); };
+
+$("exportBtn").onclick = async () => {
+  const days = Array.from({length:span},(_,i)=>addDays(anchor,i));
+  const head = ["Track", ...days.map(short)].join("\t");
+  const rows = visibleLanes().map(l=>[
+    l.name,
+    ...days.map(d=>entries.filter(e=>e.lane===l.id && e.date===d)
+      .map(e=>(e.done?"✓ ":"")+e.text).join(" ; "))
+  ].join("\t"));
+  try {
+    await navigator.clipboard.writeText([head,...rows].join("\n"));
+    alertish("Copied — paste straight into Excel.");
+  } catch(e){ alertish("Clipboard blocked; select the board and copy manually."); }
+};
+
+$("recBtn").onclick = openRecord;
+$("backupBtn").onclick = exportAll;
+$("restoreBtn").onclick = () => $("restoreFile").click();
+$("restoreFile").onchange = e => {
+  const f = e.target.files && e.target.files[0];
+  if (f) importAll(f);
+  e.target.value = "";
+};
+
+$("themeBtn").onclick = () => {
+  const cur = document.documentElement.getAttribute("data-theme");
+  const next = cur==="dark" ? "light" : cur==="light" ? "dark"
+    : (matchMedia("(prefers-color-scheme: dark)").matches ? "light" : "dark");
+  document.documentElement.setAttribute("data-theme", next);
+  try{ localStorage.setItem("board-theme", next); }catch(e){}
+};
+try{
+  const s = localStorage.getItem("board-theme");
+  if (s) document.documentElement.setAttribute("data-theme", s);
+}catch(e){}
+
+$("span").textContent = "experiments × days, saved as you type";
+boot();
+</script>
+</body>
+</html>
