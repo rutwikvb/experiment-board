@@ -1633,26 +1633,13 @@ function taskLi(e, opts){
   }
 
   /* Dragging across the board takes whole days at a time. This takes one
-     task out of a day that holds several, and hands it to the same paste
+     task out of a day that holds several and hands it to the same paste
      mode: click any day, on any track, and it lands there with its note
-     and its highlight. */
+     and its highlight. Cut moves it; copy leaves this one where it is. */
   const cut = document.createElement("button");
   cut.className = "x"; cut.type = "button"; cut.textContent = "✂";
-  cut.title = "Cut this one — then click any day to drop it there";
-  cut.onclick = async () => {
-    clip = [{text:e.text, date:e.date, done:!!e.done,
-             note:e.note||"", hot:!!e.hot}];
-    clipCut = true;
-    keepClip();
-    const snap = {lane:e.lane, board:e.board, date:e.date, text:e.text,
-                  done:!!e.done, note:e.note||"", hot:!!e.hot,
-                  created:e.created, updated:e.updated};
-    if ($("cellDlg").open) $("cellDlg").close("cut");
-    await remove("entries", e.id);
-    pushUndo("Cut “"+e.text.slice(0,32)+(e.text.length>32?"…":"")+"”",
-             () => save("entries", e.id, snap));
-    intoPasteMode();
-  };
+  cut.title = "Cut or copy this task to another day";
+  cut.onclick = ev => { ev.stopPropagation(); openMoveMenu(cut, e); };
 
   const dup = document.createElement("button");
   dup.className = "x"; dup.type = "button"; dup.textContent = "⧉";
@@ -2719,13 +2706,70 @@ function openFlagMenu(node, lane){
   };
   FLAGS.forEach(f => row(f.k, f.label, f.c));
   row("", "No mark", null);
-  document.body.append(pop);
-  const r = node.getBoundingClientRect(), w = pop.offsetWidth, h2 = pop.offsetHeight;
+  popHost().append(pop);
+  placePop(node);
+}
+
+/* Both little menus hang off whatever was clicked, flipping up or in when
+   there is no room below or to the right. */
+/* A modal dialog paints in the browser's top layer, above everything else
+   in the page — so a menu opened from inside one has to live inside it, or
+   it ends up behind the backdrop where no click can reach it. */
+function popHost(){
+  return document.querySelector("dialog[open]") || document.body;
+}
+
+function placePop(node){
+  if (!pop) return;
+  const r = node.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
   let x = r.left - 6, y = r.bottom + 6;
   if (x + w > innerWidth - 8)  x = innerWidth - w - 8;
-  if (y + h2 > innerHeight - 8) y = Math.max(8, r.top - h2 - 6);
+  if (y + h > innerHeight - 8) y = Math.max(8, r.top - h - 6);
   pop.style.left = Math.max(8, x) + "px";
   pop.style.top  = y + "px";
+}
+
+/* One task, on its way somewhere else. */
+function takeTask(e, isCut){
+  clip = [{text:e.text, date:e.date, done:!!e.done,
+           note:e.note||"", hot:!!e.hot}];
+  clipCut = isCut;
+  keepClip();
+  if ($("cellDlg").open) $("cellDlg").close(isCut ? "cut" : "copy");
+  if (!isCut){
+    intoPasteMode();
+    toast("Copied — click any day to drop a copy");
+    return;
+  }
+  const snap = {lane:e.lane, board:e.board, date:e.date, text:e.text,
+                done:!!e.done, note:e.note||"", hot:!!e.hot,
+                created:e.created, updated:e.updated};
+  const id = e.id;
+  Promise.resolve(remove("entries", id)).then(()=>{
+    pushUndo("Cut “"+e.text.slice(0,32)+(e.text.length>32?"…":"")+"”",
+             () => save("entries", id, snap));
+    intoPasteMode();
+  });
+}
+
+function openMoveMenu(node, e){
+  closePop();
+  pop = document.createElement("div");
+  pop.className = "pop";
+  const h = document.createElement("div");
+  h.className = "ph"; h.textContent = "Send this task to another day";
+  pop.append(h);
+  const row = (label, fn) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.onclick = () => { closePop(); fn(); };
+    pop.append(b);
+  };
+  row("Cut — move it there", () => takeTask(e, true));
+  row("Copy — leave this one", () => takeTask(e, false));
+  popHost().append(pop);
+  placePop(node);
 }
 
 function flagButton(lane){
