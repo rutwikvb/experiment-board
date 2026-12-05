@@ -93,11 +93,28 @@
   .row:first-child{border-top:0}
   .lane{position:sticky;left:0;z-index:2;width:var(--lane);min-width:var(--lane);
     background:var(--panel);border-right:1px solid var(--line);padding:6px 9px;
-    display:flex;flex-direction:column;gap:1px;cursor:pointer}
+    display:flex;flex-direction:column;gap:1px;cursor:pointer;
+    justify-content:center;overflow:hidden}
   .row:hover .lane{background:var(--accent-soft)}
-  .lane .n{font-size:12.5px;line-height:1.3;display:flex;gap:5px;align-items:baseline}
-  .lane .m{font-size:10.5px;color:var(--faint)}
-  .dot{width:6px;height:6px;border-radius:50%;flex:none;margin-top:5px}
+  .row.lifted{position:relative;z-index:6;opacity:.96;
+    box-shadow:0 10px 26px rgba(0,0,0,.2)}
+  .row.lifted .lane{background:var(--accent-soft)}
+  body.rowdrag{user-select:none;cursor:grabbing}
+  body.rowdrag .lane,body.rowdrag .cell{cursor:grabbing}
+  .lane .grip{position:absolute;left:2px;top:50%;transform:translateY(-50%);
+    width:11px;height:18px;opacity:0;transition:opacity .12s;cursor:grab;
+    background:radial-gradient(circle,var(--faint) 1px,transparent 1.2px);
+    background-size:4px 4px}
+  .row:hover .lane .grip{opacity:.75}
+  .lane .n{font-size:12.5px;line-height:1.35;display:flex;gap:5px;
+    align-items:flex-start;min-width:0}
+  /* A long name is clamped to two lines rather than pushing the whole row
+     taller — the full name is in the tooltip, and in the track's settings. */
+  .lane .nm{flex:1;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;
+    -webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+  .lane .m{font-size:10.5px;color:var(--faint);white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  .dot{width:6px;height:6px;border-radius:50%;flex:none;margin-top:6px}
   .st-active .dot{background:var(--accent)}
   .st-warm .dot{background:var(--warm)}
   .st-stalled .dot{background:var(--stale)}
@@ -155,9 +172,10 @@
   .pip{position:relative}
   .pip.noted::after{content:"";position:absolute;right:1px;top:1px;bottom:1px;
     width:2px;background:var(--bg);border-radius:1px;opacity:.9}
-  .lane .sum{opacity:0;border:1px solid var(--line);background:var(--panel);
+  .lane .sum{position:absolute;right:5px;bottom:4px;z-index:1;
+    opacity:0;border:1px solid var(--line);background:var(--panel);
     color:var(--muted);border-radius:999px;font-size:10px;padding:1px 7px;
-    margin-left:auto;flex:none}
+    flex:none}
   .row:hover .lane .sum{opacity:1}
   .lane .sum:hover{border-color:var(--accent);color:var(--accent)}
   .timeline{max-height:34vh;overflow:auto;border:1px solid var(--line);
@@ -190,11 +208,11 @@
     line-height:1.5}
   .repprev b{color:var(--ink)}
   .sup-done{text-decoration:line-through;color:var(--faint)}
-  .flag{width:9px;height:9px;border-radius:50%;flex:none;margin-top:3px;padding:0;
+  .flag{width:9px;height:9px;border-radius:50%;flex:none;margin-top:4px;padding:0;
     border:0;background:transparent;cursor:pointer;opacity:0;transition:opacity .12s;
     box-shadow:inset 0 0 0 1.5px var(--line)}
   .row:hover .flag{opacity:1}
-  .flag.set{opacity:1;width:10px;height:10px;margin-top:2.5px;
+  .flag.set{opacity:1;width:10px;height:10px;margin-top:3.5px;
     box-shadow:0 0 0 2px var(--panel)}
   .tagdot{display:inline-block;width:6px;height:6px;border-radius:50%;
     margin-right:4px;vertical-align:1px}
@@ -593,6 +611,7 @@
   </div>
   <div class="foot">
     <button class="btn pri" id="laneSave" value="save">Save</button>
+    <button class="btn" id="laneCopy" type="button">Duplicate</button>
     <button class="btn" id="laneDelete" value="delete" type="button">Delete track</button>
     <span class="spacer"></span>
     <button class="btn" value="cancel">Cancel</button>
@@ -1342,6 +1361,7 @@ function stat(n, label, alert){
 }
 
 function paintGrid(){
+  if (lrag && lrag.moved) return;        // never redraw out from under a drag
   const keepSel = gsel;
   const days = Array.from({length:span},(_,i)=>addDays(anchor,i));
   const ls = visibleLanes();
@@ -1377,12 +1397,21 @@ function paintGrid(){
     const row = document.createElement("div");
     row.className = "row st-"+st.status;
 
+    row.dataset.lane = l.id;
+
     const ln = document.createElement("div");
     ln.className = "lane";
+    ln.style.position = "relative";
+    const grip = document.createElement("span");
+    grip.className = "grip";
+    grip.title = "Drag to move this track up or down";
+    ln.append(grip);
+    ln.onmousedown = ev => startLaneDrag(ev, l, row);
     ln.style.backgroundImage = tintStyle(l.color, 2);
     const n = document.createElement("span"); n.className="n";
     const dot = document.createElement("span"); dot.className="dot";
-    const nm = document.createElement("span"); nm.textContent = l.name;
+    const nm = document.createElement("span");
+    nm.className = "nm"; nm.textContent = l.name; nm.title = l.name;
     const sum = document.createElement("button");
     sum.className = "sum"; sum.type = "button"; sum.textContent = "Summarise";
     sum.title = "Write up this experiment";
@@ -1399,7 +1428,7 @@ function paintGrid(){
           : st.idle===0 ? "today" : st.idle+"d idle")
         +(l.summary ? " · written up" : "");
     ln.append(n,m);
-    ln.onclick = () => openLane(l);
+    ln.onclick = () => { if (laneDragged){ laneDragged = false; return; } openLane(l); };
     row.append(ln);
 
     for (const d of days){
@@ -2338,6 +2367,77 @@ function laneTint(id){
   return (l && l.color) || 0;
 }
 
+/* ------------------------------------------- moving a track up or down
+   Drag the track's name cell: the row itself follows the pointer, so the
+   board shows the new order while you are still holding it. A click that
+   never moved still opens the track's settings. The order is written as
+   one number per track across the whole project, so it survives the
+   "hide quiet tracks" filter — the dragged track lands next to whichever
+   track it was dropped above, hidden ones keep their places around it. */
+let lrag = null, laneDragged = false;
+
+function startLaneDrag(ev, lane, row){
+  if (ev.button !== 0) return;
+  if (ev.target.closest("button")) return;      // the mark and Summarise
+  lrag = {id:lane.id, row, startY:ev.clientY, moved:false};
+  document.addEventListener("mousemove", onLaneMove, true);
+  document.addEventListener("mouseup", endLaneDrag, true);
+}
+
+function onLaneMove(ev){
+  if (!lrag) return;
+  if (!lrag.moved){
+    if (Math.abs(ev.clientY - lrag.startY) < 5) return;
+    lrag.moved = true;
+    hidePeek(); closePop();
+    lrag.row.classList.add("lifted");
+    document.body.classList.add("rowdrag");
+  }
+  ev.preventDefault();
+  const grid = $("grid");
+  const others = [...grid.querySelectorAll(".row")].filter(r=>r!==lrag.row);
+  let before = null;
+  for (const r of others){
+    const b = r.getBoundingClientRect();
+    if (ev.clientY < b.top + b.height/2){ before = r; break; }
+  }
+  if (before) grid.insertBefore(lrag.row, before);
+  else grid.append(lrag.row);
+}
+
+function endLaneDrag(){
+  document.removeEventListener("mousemove", onLaneMove, true);
+  document.removeEventListener("mouseup", endLaneDrag, true);
+  const d = lrag; lrag = null;
+  if (!d) return;
+  document.body.classList.remove("rowdrag");
+  d.row.classList.remove("lifted");
+  if (!d.moved){ paint(); return; }
+  laneDragged = true;                 // swallow the click this mouseup fires
+  setTimeout(()=>{ laneDragged = false; }, 300);
+
+  const shown = [...$("grid").querySelectorAll(".row")]
+    .map(r=>r.dataset.lane).filter(Boolean);
+  const all = lanes.filter(l=>boardOf(l)===curBoard).map(l=>l.id);
+  const rest = all.filter(id=>id !== d.id);
+  const at = shown.indexOf(d.id);
+  const nextShown = shown.slice(at+1).find(id=>rest.includes(id));
+  const where = nextShown ? rest.indexOf(nextShown) : rest.length;
+  rest.splice(where, 0, d.id);
+
+  const was = rest.map(id=>{
+    const l = lanes.find(x=>x.id===id);
+    return {id, order: l ? (l.order ?? 0) : 0};
+  });
+  const changed = was.filter((w,i)=>w.order !== i);
+  if (!changed.length){ paint(); return; }
+  changed.forEach((w,i)=>patch("lanes", w.id, {order: rest.indexOf(w.id)}));
+  const name = laneName(d.id);
+  pushUndo("Moved “"+name+"”",
+    () => Promise.all(changed.map(w=>patch("lanes", w.id, {order:w.order}))));
+}
+window.addEventListener("blur", ()=>{ if (lrag) endLaneDrag(); });
+
 /* A track's mark is set by hand: what I need to know at a glance when I look
    at the board, and nothing the task dates can tell me on their own. The dot
    only appears on hover until one is set, so unmarked tracks stay quiet. */
@@ -2409,7 +2509,7 @@ function showPeek(cell, lane, date){
   peek.style.top  = y + "px";
 }
 function wantPeek(cell, lane, date){
-  if (dragging || pasting) return;
+  if (dragging || pasting || lrag) return;
   if (document.querySelector("dialog[open]")) return;
   const key = lane.id + date;
   if (key === peekKey) return;
@@ -2557,9 +2657,50 @@ function openLane(lane){
   tintPick = lane ? (lane.color||0) : 0;
   paintLaneTint();
   $("laneDelete").classList.toggle("hide", !lane);
+  $("laneCopy").classList.toggle("hide", !lane);
+  if (lane){
+    const n = entries.filter(e=>e.lane===lane.id).length;
+    $("laneCopy").title = n
+      ? "Make another track with the same " + n + " task" + (n===1?"":"s")
+        + ", unticked"
+      : "Make another track with the same name and shade";
+  }
   $("laneDlg").showModal();
   setTimeout(()=>$("laneName").focus(), 40);
 }
+/* Duplicating a track is for running the same thing again: the plan comes
+   across — every task, on the same days, with the shade and the project —
+   but not the history. Ticks, notes, the write-up and the mark stay with
+   the run that earned them. */
+$("laneCopy").onclick = async () => {
+  if (!laneCtx) return;
+  const lane = laneCtx;
+  const mine = entries.filter(e=>e.lane===lane.id)
+                      .sort((a,b)=>(a.date||"").localeCompare(b.date||"")
+                                 ||(a.created||0)-(b.created||0));
+  $("laneDlg").close("copied");
+  const id = uuid();
+  const board = boardOf(lane);
+  save("lanes", id, {
+    name: lane.name + " (copy)", order: (lane.order ?? 0) + 0.5,
+    board, color: lane.color || 0, archived: false, created: Date.now()
+  });
+  const ids = mine.map(e=>{
+    const eid = uuid();
+    save("entries", eid, {lane:id, board, date:e.date, text:e.text,
+                          done:false, created:Date.now(), updated:Date.now()});
+    return eid;
+  });
+  pushUndo("Duplicated “"+lane.name+"”"
+    + (ids.length ? " with "+ids.length+" task"+(ids.length===1?"":"s") : ""),
+    () => Promise.all([patch("lanes", id, {archived:true})]
+                      .concat(ids.map(x=>remove("entries", x)))));
+  setTimeout(()=>{
+    const fresh = lanes.find(l=>l.id===id);
+    if (fresh) openLane(fresh);
+  }, 220);
+};
+
 $("laneDelete").onclick = async () => {
   if (!laneCtx) return;
   const lane = laneCtx;
