@@ -128,6 +128,17 @@
   .row.st-complete .cell{opacity:.62}
   .st-planned .dot{background:transparent;box-shadow:inset 0 0 0 1.5px var(--accent)}
 
+  /* Tasks on no track still happen on days. The strip keeps them in sight
+     without giving them a whole lane's worth of room. */
+  .row.nolane{border-top:1px dashed var(--line)}
+  .row.nolane .lane{flex-direction:row;align-items:center;gap:6px;padding:0 9px;
+    font-size:11px;color:var(--muted);cursor:default;justify-content:flex-start}
+  .row.nolane .lane b{font-weight:600;color:var(--faint);font-size:10px;
+    text-transform:uppercase;letter-spacing:.05em}
+  .row.nolane .lane .c{margin-left:auto;font-size:10px;color:var(--accent);
+    font-weight:600}
+  .row.nolane .cell{min-height:20px;padding:3px}
+  .row.nolane .pip{height:5px}
   .cell{width:var(--cell);min-width:var(--cell);border-right:1px solid var(--line);
     padding:3px;display:flex;flex-direction:column;gap:2px;cursor:pointer;
     min-height:36px}
@@ -1380,6 +1391,73 @@ function stat(n, label, alert){
   d.append(b,s); return d.outerHTML;
 }
 
+/* Always the last row: the day-by-day home for tasks that belong to no
+   track yet. One line high, so it costs almost nothing to keep on screen,
+   and it takes the same clicks, drags and pastes as any track. */
+const NOLANE = {id:"", name:"No track"};
+function looseRow(days){
+  const row = document.createElement("div");
+  row.className = "row nolane";
+  row.dataset.lane = "";
+
+  const ln = document.createElement("div");
+  ln.className = "lane";
+  const b = document.createElement("b"); b.textContent = "no track";
+  const c = document.createElement("span"); c.className = "c";
+  const ahead = entries.filter(e=>!e.lane && !e.done && boardOf(e)===curBoard
+                                  && e.date >= todayIso()).length;
+  c.textContent = ahead ? ahead + " ahead" : "";
+  ln.title = "Tasks with no track yet — click a day to add or see them";
+  ln.append(b, c);
+  row.append(ln);
+
+  for (const d of days){
+    const cell = document.createElement("div");
+    cell.className = "cell"+(isWeekend(d)?" wk":"")+(d===todayIso()?" today":"");
+    const here = entries.filter(e=>!e.lane && e.date===d && boardOf(e)===curBoard)
+                        .sort((a,b2)=>(a.created||0)-(b2.created||0));
+    here.slice(0,3).forEach(e=>{
+      const p = document.createElement("div");
+      p.className = "pip"+(e.done?" done":(e.hot?" hot"
+                    :(e.date<todayIso()?" over":"")))
+                    +(e.note?" noted":"");
+      cell.append(p);
+    });
+    if (here.length>3){
+      const more = document.createElement("div");
+      more.className="more"; more.textContent = "+"+(here.length-3);
+      cell.append(more);
+    }
+    cell.dataset.lane = "";
+    cell.dataset.date = d;
+    cell.onmousedown = ev => {
+      if (pasting || ev.button !== 0) return;
+      ev.preventDefault();
+      dragging = true; dragMoved = false;
+      document.body.classList.add("picking");
+      gsel = {lane:"", a:d, b:d};
+      markSel();
+    };
+    cell.onmouseenter = () => {
+      if (!dragging){ wantPeek(cell, NOLANE, d); return; }
+      hidePeek();
+      if (!gsel || gsel.lane !== "" || gsel.b === d) return;
+      gsel.b = d; dragMoved = true;
+      markSel();
+    };
+    cell.onmouseleave = hidePeek;
+    cell.onclick = ev => {
+      if (pasting){ if (pasteAt("", d)) markSel(); return; }
+      if (dragMoved){ dragMoved = false; return; }
+      if (ev.shiftKey && gsel && gsel.lane === ""){ gsel.b = d; markSel(); return; }
+      clearSel();
+      openCell(NOLANE, d);
+    };
+    row.append(cell);
+  }
+  return row;
+}
+
 function paintGrid(){
   if (lrag && lrag.moved) return;        // never redraw out from under a drag
   const keepSel = gsel;
@@ -1409,6 +1487,8 @@ function paintGrid(){
     p.textContent = "Add a track for each experiment you're running in parallel.";
     m.append(p);
     grid.append(m);
+    grid.append(looseRow(days));
+    gsel = keepSel; markSel();
     return;
   }
 
@@ -1500,6 +1580,7 @@ function paintGrid(){
     }
     grid.append(row);
   }
+  grid.append(looseRow(days));
   gsel = keepSel;
   markSel();
 }
@@ -1714,7 +1795,8 @@ function openCell(lane, date){
   $("cellSub").textContent = short(date)+" · "+fromIso(date)
     .toLocaleDateString("en",{weekday:"long", day:"numeric", month:"long"});
   const list = $("cellList"); list.textContent="";
-  entries.filter(e=>e.lane===lane.id && e.date===date)
+  entries.filter(e=>e.lane===lane.id && e.date===date
+                    && (lane.id || boardOf(e)===curBoard))
     .sort((a,b)=>(a.created||0)-(b.created||0))
     .forEach(e=>list.append(taskLi(e,{})));
   $("cellText").value = "";
@@ -1799,7 +1881,8 @@ function selRange(){
 function selEntries(){
   const r = selRange();
   if (!r) return [];
-  return entries.filter(e=>e.lane===r.lane && e.date>=r.from && e.date<=r.to)
+  return entries.filter(e=>e.lane===r.lane && e.date>=r.from && e.date<=r.to
+      && (r.lane || boardOf(e)===curBoard))
     .sort((a,b)=> a.date<b.date?-1 : a.date>b.date?1 : (a.created||0)-(b.created||0));
 }
 function clipSpan(){
@@ -2378,7 +2461,7 @@ $("cellRepeat").onclick = () => {
   const lane = cellCtx.lane, date = cellCtx.date;
   const typed = $("cellText").value.trim();
   $("cellDlg").close("repeat");
-  openRepeat(lane, date);
+  openRepeat(lane && lane.id ? lane : null, date);
   if (typed) { $("repText").value = typed; paintRepPreview(); }
 };
 
@@ -2426,13 +2509,16 @@ function onLaneMove(ev){
   }
   ev.preventDefault();
   const grid = $("grid");
-  const others = [...grid.querySelectorAll(".row")].filter(r=>r!==lrag.row);
+  const strip = grid.querySelector(".row.nolane");
+  const others = [...grid.querySelectorAll(".row")]
+    .filter(r=>r!==lrag.row && r!==strip);
   let before = null;
   for (const r of others){
     const b = r.getBoundingClientRect();
     if (ev.clientY < b.top + b.height/2){ before = r; break; }
   }
   if (before) grid.insertBefore(lrag.row, before);
+  else if (strip) grid.insertBefore(lrag.row, strip);
   else grid.append(lrag.row);
 }
 
@@ -2532,7 +2618,8 @@ function buildPeek(lane, date, here){
   return box;
 }
 function showPeek(cell, lane, date){
-  const here = entries.filter(e=>e.lane===lane.id && e.date===date)
+  const here = entries.filter(e=>e.lane===lane.id && e.date===date
+                                 && (lane.id || boardOf(e)===curBoard))
                       .sort((a,b)=>(a.created||0)-(b.created||0));
   if (!here.length) return;
   peek = buildPeek(lane, date, here);
