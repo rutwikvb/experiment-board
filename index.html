@@ -403,8 +403,12 @@
           <h3>Today <span class="c" id="todayDate"></span></h3>
           <ul id="todayList"></ul>
           <div class="add">
-            <input id="quickText" placeholder="Add a task for today…">
-            <select id="quickLane" style="flex:0 0 108px"></select>
+            <input id="quickText" placeholder="Add a task…">
+          </div>
+          <div class="add">
+            <select id="quickLane" style="flex:1 1 50%"></select>
+            <input type="date" id="quickDate" style="flex:1 1 50%"
+                   title="Which day this task is for">
           </div>
           <div class="add">
             <button class="btn pri" id="quickAdd" style="flex:1">Add</button>
@@ -1301,7 +1305,7 @@ function paint(){
 
   if (!anchor) anchor = addDays(todayIso(), -(span-7));
   paintTabs(); paintStats(); paintGrid(); paintToday(); paintCarry();
-  paintStalled(); paintSupplies(); fillLanePickers(); stamp();
+  paintStalled(); paintSupplies(); fillLanePickers(); paintQuickDate(); stamp();
   const bare = !lanes.length && !entries.length;
   const w = $("welcome");
   if (w) w.classList.toggle("hide", !bare);
@@ -2368,7 +2372,7 @@ $("repAdd").onclick = async () => {
 };
 
 $("repeatBtn").onclick = () => openRepeat(
-  lanes.find(l=>l.id===$("quickLane").value) || null, todayIso());
+  lanes.find(l=>l.id===$("quickLane").value) || null, quickDate());
 $("cellRepeat").onclick = () => {
   if (!cellCtx) return;
   const lane = cellCtx.lane, date = cellCtx.date;
@@ -2954,10 +2958,33 @@ $("tplDlg").addEventListener("close", ()=>{
 });
 
 /* -------------------------------------------------------------- chrome */
+/* The quick box used to be hard-wired to today, which left no way at all to
+   jot a track-less task for another day — a track's tasks have the grid, but
+   these have only this box. The date rides along with it and stays put, so a
+   run of tasks for next Tuesday can be typed one after another. */
+function quickDate(){
+  const v = $("quickDate").value;
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : todayIso();
+}
+function paintQuickDate(){
+  const d = $("quickDate");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.value)) d.value = todayIso();
+  const t = quickDate();
+  $("quickAdd").textContent = t === todayIso() ? "Add" : "Add to " + short(t);
+  $("quickText").placeholder = t === todayIso()
+    ? "Add a task…" : "Add a task for " + short(t) + "…";
+}
+$("quickDate").onchange = paintQuickDate;
+
 $("quickAdd").onclick = () => {
   const v = $("quickText").value.trim();
   if (!v) return;
-  addEntry(v, $("quickLane").value, todayIso());
+  const when = quickDate();
+  const id = addEntry(v, $("quickLane").value, when);
+  if (when !== todayIso()){
+    toast("Added for " + short(when) + " " + wd(when), "Undo",
+          () => remove("entries", id));
+  }
   $("quickText").value = "";
   $("quickText").focus();
 };
