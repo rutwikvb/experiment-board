@@ -14,18 +14,21 @@
     --c5:rgba(195,97,112,.14);  --c6:rgba(64,158,158,.14);
     --c7:rgba(201,124,74,.15);  --c8:rgba(120,132,148,.16);
     --f1:#e5484d; --f2:#e08c18; --f3:#9b6ef3; --f4:#3b82f6; --f5:#30a46c;
+    --hot:#ffd400; --hot-wash:rgba(255,212,0,.42); --hot-ink:#a87c00;
   }
   @media (prefers-color-scheme: dark){
     :root:not([data-theme="light"]){
       --bg:#151617; --panel:#1e2022; --sunk:#191b1d; --ink:#e9e7e3; --muted:#9b978f;
       --faint:#6f6c66; --line:#2d3034; --accent:#7fb088; --accent-soft:#222b24;
       --warm:#d9a85c; --stale:#e08a53;
+      --hot:#ffd84d; --hot-wash:rgba(255,216,77,.20); --hot-ink:#ffd84d;
     }
   }
   :root[data-theme="dark"]{
     --bg:#151617; --panel:#1e2022; --sunk:#191b1d; --ink:#e9e7e3; --muted:#9b978f;
     --faint:#6f6c66; --line:#2d3034; --accent:#7fb088; --accent-soft:#222b24;
     --warm:#d9a85c; --stale:#e08a53;
+    --hot:#ffd84d; --hot-wash:rgba(255,216,77,.20); --hot-ink:#ffd84d;
   }
   *{box-sizing:border-box}
   html,body{margin:0;background:var(--bg);color:var(--ink)}
@@ -166,6 +169,19 @@
     margin-top:4px;border-left:2px solid var(--line);padding-left:8px;
     cursor:text}
   .t .note:hover{border-left-color:var(--accent)}
+  /* The one thing that must happen today, marked by hand: a highlighter
+     stripe down the task, bright enough to find without reading the list. */
+  .t.hot{background:var(--hot-wash);border-radius:8px;
+    box-shadow:inset 3px 0 0 var(--hot);padding:6px 6px 6px 9px}
+  .t.hot+.t,.t+.t.hot{border-top-color:transparent}
+  .t.hot .txt{font-weight:600}
+  .t.hot.done{box-shadow:inset 3px 0 0 var(--line);background:none}
+  .t .hb{opacity:0;border:0;background:none;color:var(--faint);padding:0 2px;
+    flex:none;font-size:13px;line-height:1.2;cursor:pointer}
+  .t:hover .hb{opacity:1}
+  .t .hb.on{opacity:1;color:var(--hot-ink)}
+  .pip.hot{background:var(--hot)}
+  .peek li i.hot{background:var(--hot)}
   .t .nb{opacity:0;border:0;background:none;color:var(--faint);padding:0 3px;flex:none}
   .t .nb.has{opacity:1;color:var(--accent)}
   .t:hover .nb{opacity:1}
@@ -1439,7 +1455,8 @@ function paintGrid(){
                           .sort((a,b)=>(a.created||0)-(b.created||0));
       here.slice(0,3).forEach(e=>{
         const p = document.createElement("div");
-        p.className = "pip"+(e.done?" done":(e.date<todayIso()?" over":""))
+        p.className = "pip"+(e.done?" done":(e.hot?" hot"
+                      :(e.date<todayIso()?" over":"")))
                       +(e.note?" noted":"");
         cell.append(p);
       });
@@ -1486,7 +1503,7 @@ function paintGrid(){
 function taskLi(e, opts){
   opts = opts || {};
   const li = document.createElement("li");
-  li.className = "t"+(e.done?" done":"");
+  li.className = "t"+(e.done?" done":"")+(e.hot?" hot":"");
 
   const cb = document.createElement("input");
   cb.type = "checkbox"; cb.checked = !!e.done;
@@ -1567,7 +1584,17 @@ function taskLi(e, opts){
   nb.title = e.note ? "Edit the note" : "Add a note about what happened";
   nb.onclick = () => { note.style.display = ""; editNote(note, e); };
 
-  li.append(cb, body, nb, dup, x);
+  /* Critical today. Deliberately heavier than a note: one glance at the
+     list should find it, so it is a colour, not a word. */
+  const hb = document.createElement("button");
+  hb.type = "button";
+  hb.className = "hb" + (e.hot ? " on" : "");
+  hb.textContent = e.hot ? "★" : "☆";
+  hb.title = e.hot ? "Critical today — click to clear"
+                   : "Mark this the critical one for the day";
+  hb.onclick = () => patch("entries", e.id, {hot: !e.hot, updated: Date.now()});
+
+  li.append(cb, body, hb, nb, dup, x);
   return li;
 }
 
@@ -2475,7 +2502,8 @@ function buildPeek(lane, date, here){
   for (const e of here.slice(0,7)){
     const li = document.createElement("li");
     const i = document.createElement("i");
-    i.className = e.done ? "done" : (date < todayIso() ? "over" : "");
+    i.className = e.done ? "done" : e.hot ? "hot"
+                                   : (date < todayIso() ? "over" : "");
     const sp = document.createElement("span");
     const t = document.createElement("span");
     t.textContent = e.text;
