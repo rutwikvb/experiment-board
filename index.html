@@ -15,6 +15,7 @@
     --c7:rgba(201,124,74,.15);  --c8:rgba(120,132,148,.16);
     --f1:#e5484d; --f2:#e08c18; --f3:#9b6ef3; --f4:#3b82f6; --f5:#30a46c;
     --hot:#ffd400; --hot-wash:rgba(255,212,0,.42); --hot-ink:#a87c00;
+    --go:#0d8f8f; --go-wash:rgba(13,143,143,.12);
   }
   @media (prefers-color-scheme: dark){
     :root:not([data-theme="light"]){
@@ -22,6 +23,7 @@
       --faint:#6f6c66; --line:#2d3034; --accent:#7fb088; --accent-soft:#222b24;
       --warm:#d9a85c; --stale:#e08a53;
       --hot:#ffd84d; --hot-wash:rgba(255,216,77,.20); --hot-ink:#ffd84d;
+      --go:#2dd4bf; --go-wash:rgba(45,212,191,.14);
     }
   }
   :root[data-theme="dark"]{
@@ -29,6 +31,7 @@
     --faint:#6f6c66; --line:#2d3034; --accent:#7fb088; --accent-soft:#222b24;
     --warm:#d9a85c; --stale:#e08a53;
     --hot:#ffd84d; --hot-wash:rgba(255,216,77,.20); --hot-ink:#ffd84d;
+    --go:#2dd4bf; --go-wash:rgba(45,212,191,.14);
   }
   *{box-sizing:border-box}
   html,body{margin:0;background:var(--bg);color:var(--ink)}
@@ -204,6 +207,22 @@
   .t.hot+.t,.t+.t.hot{border-top-color:transparent}
   .t.hot .txt{font-weight:600}
   .t.hot.done{box-shadow:inset 3px 0 0 var(--line);background:none}
+  /* Started but not finished. It has to sit alongside the highlighter
+     without fighting it, so it is a word on the task rather than a wash:
+     a task can be both the critical one and the one under way. */
+  .t .ongo{font-size:9.5px;font-weight:700;letter-spacing:.3px;
+    text-transform:uppercase;color:var(--go);background:var(--go-wash);
+    border:1px solid var(--go);border-radius:999px;padding:0 5px;
+    margin-left:6px;white-space:nowrap;vertical-align:1px}
+  .t.run.done .ongo{display:none}
+  .t .rb{opacity:0;border:0;background:none;color:var(--faint);padding:0 2px;
+    flex:none;font-size:13px;line-height:1.2;cursor:pointer}
+  .t:hover .rb{opacity:1}
+  .t .rb.on{opacity:1;color:var(--go)}
+  .pip.run{background:linear-gradient(90deg,var(--go) 0 55%,
+    rgba(127,127,127,.28) 55% 100%)}
+  .peek li i.run{background:linear-gradient(90deg,var(--go) 0 55%,
+    rgba(127,127,127,.28) 55% 100%)}
   .t .hb{opacity:0;border:0;background:none;color:var(--faint);padding:0 2px;
     flex:none;font-size:13px;line-height:1.2;cursor:pointer}
   .t:hover .hb{opacity:1}
@@ -1040,7 +1059,8 @@ function byDay(list, out, indent){
       out.push("");
       out.push(indent + fullDate(day) + " " + wd(day));
     }
-    out.push(indent + "  " + (e.done ? "[x] " : "[ ] ") + e.text);
+    out.push(indent + "  "
+      + (e.done ? "[x] " : e.run ? "[~] " : "[ ] ") + e.text);
     if (e.note) e.note.split("\n").forEach(l=>out.push(indent + "      " + l));
   });
 }
@@ -1116,12 +1136,14 @@ function recordTsv(){
                : l.complete ? "complete" : "open";
       for (const e of trackRuns(l.id)){
         rows.push([nm, l.name, st, laneMark(l), e.date, wd(e.date),
-                   e.text, e.done?"yes":"no", e.note||""].map(cleanCell).join("\t"));
+                   e.text, e.done?"yes":e.run?"ongoing":"no",
+                   e.note||""].map(cleanCell).join("\t"));
       }
     }
     for (const e of recordLoose(bid)){
       rows.push([nm, "(no track)", "", "", e.date, wd(e.date),
-                 e.text, e.done?"yes":"no", e.note||""].map(cleanCell).join("\t"));
+                 e.text, e.done?"yes":e.run?"ongoing":"no",
+                 e.note||""].map(cleanCell).join("\t"));
     }
   }
   for (const x of supplies){
@@ -1496,8 +1518,8 @@ function looseRow(days){
                         .sort((a,b2)=>(a.created||0)-(b2.created||0));
     here.slice(0,3).forEach(e=>{
       const p = document.createElement("div");
-      p.className = "pip"+(e.done?" done":(e.hot?" hot"
-                    :(e.date<todayIso()?" over":"")))
+      p.className = "pip"+(e.done?" done":(e.hot?" hot":(e.run?" run"
+                    :(e.date<todayIso()?" over":""))))
                     +(e.note?" noted":"");
       cell.append(p);
     });
@@ -1633,8 +1655,8 @@ function paintGrid(){
                           .sort((a,b)=>(a.created||0)-(b.created||0));
       here.slice(0,3).forEach(e=>{
         const p = document.createElement("div");
-        p.className = "pip"+(e.done?" done":(e.hot?" hot"
-                      :(e.date<todayIso()?" over":"")))
+        p.className = "pip"+(e.done?" done":(e.hot?" hot":(e.run?" run"
+                      :(e.date<todayIso()?" over":""))))
                       +(e.note?" noted":"");
         cell.append(p);
       });
@@ -1682,11 +1704,13 @@ function paintGrid(){
 function taskLi(e, opts){
   opts = opts || {};
   const li = document.createElement("li");
-  li.className = "t"+(e.done?" done":"")+(e.hot?" hot":"");
+  li.className = "t"+(e.done?" done":"")+(e.hot?" hot":"")+(e.run?" run":"");
 
   const cb = document.createElement("input");
   cb.type = "checkbox"; cb.checked = !!e.done;
-  cb.onchange = () => patch("entries", e.id, {done:cb.checked, updated:Date.now()});
+  // ticking it off ends the run: nothing is both finished and under way
+  cb.onchange = () => patch("entries", e.id,
+    {done:cb.checked, run: cb.checked ? false : !!e.run, updated:Date.now()});
 
   const body = document.createElement("div");
   body.className = "body";
@@ -1697,6 +1721,14 @@ function taskLi(e, opts){
   txt.title = "Click to edit";
   txt.onclick = () => editInline(txt, e);
   body.append(txt);
+
+  if (e.run && !e.done){
+    const og = document.createElement("span");
+    og.className = "ongo";
+    og.textContent = "ongoing";
+    og.title = "Started, still going";
+    txt.append(og);
+  }
 
   /* A task jotted down in a hurry has no track. Click the tag to give it one
      (or take it off again) whenever you work out where it belongs. */
@@ -1749,7 +1781,8 @@ function taskLi(e, opts){
   const x = document.createElement("button");
   x.className = "x"; x.type="button"; x.textContent = "✕"; x.title = "Delete";
   x.onclick = async () => {
-    const snap = {lane:e.lane, date:e.date, text:e.text, done:!!e.done,
+    const snap = {lane:e.lane, board:e.board, date:e.date, text:e.text,
+                  done:!!e.done, note:e.note||"", hot:!!e.hot, run:!!e.run,
                   created:e.created, updated:e.updated};
     await remove("entries", e.id);
     pushUndo("Deleted “"+e.text.slice(0,40)+(e.text.length>40?"…":"")+"”",
@@ -1782,7 +1815,19 @@ function taskLi(e, opts){
                    : "Mark this the critical one for the day";
   hb.onclick = () => patch("entries", e.id, {hot: !e.hot, updated: Date.now()});
 
-  li.append(cb, body, hb, nb, cut, dup, x);
+  /* Under way: begun, not finished. The tick is for done, and a thing you
+     started this morning is neither done nor untouched — this says so,
+     on the board as well as in the list. */
+  const rb = document.createElement("button");
+  rb.type = "button";
+  rb.className = "rb" + (e.run && !e.done ? " on" : "");
+  rb.textContent = e.run && !e.done ? "\u25D0" : "\u25CB";
+  rb.title = e.run && !e.done ? "Ongoing \u2014 click to clear"
+                              : "Mark this one as ongoing";
+  rb.onclick = () => patch("entries", e.id,
+    {run: !e.run, done: e.run ? !!e.done : false, updated: Date.now()});
+
+  li.append(cb, body, rb, hb, nb, cut, dup, x);
   return li;
 }
 
@@ -2714,7 +2759,7 @@ function buildPeek(lane, date, here){
   for (const e of here.slice(0,7)){
     const li = document.createElement("li");
     const i = document.createElement("i");
-    i.className = e.done ? "done" : e.hot ? "hot"
+    i.className = e.done ? "done" : e.hot ? "hot" : e.run ? "run"
                                    : (date < todayIso() ? "over" : "");
     const sp = document.createElement("span");
     const t = document.createElement("span");
@@ -2831,7 +2876,7 @@ function placePop(node){
 /* One task, on its way somewhere else. */
 function takeTask(e, isCut){
   clip = [{text:e.text, date:e.date, done:!!e.done,
-           note:e.note||"", hot:!!e.hot}];
+           note:e.note||"", hot:!!e.hot, run:!!e.run}];
   clipCut = isCut;
   keepClip();
   if ($("cellDlg").open) $("cellDlg").close(isCut ? "cut" : "copy");
@@ -2841,7 +2886,7 @@ function takeTask(e, isCut){
     return;
   }
   const snap = {lane:e.lane, board:e.board, date:e.date, text:e.text,
-                done:!!e.done, note:e.note||"", hot:!!e.hot,
+                done:!!e.done, note:e.note||"", hot:!!e.hot, run:!!e.run,
                 created:e.created, updated:e.updated};
   const id = e.id;
   Promise.resolve(remove("entries", id)).then(()=>{
