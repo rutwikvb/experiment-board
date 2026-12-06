@@ -15,7 +15,8 @@
     --c7:rgba(201,124,74,.15);  --c8:rgba(120,132,148,.16);
     --f1:#e5484d; --f2:#e08c18; --f3:#9b6ef3; --f4:#3b82f6; --f5:#30a46c;
     --hot:#ffd400; --hot-wash:rgba(255,212,0,.42); --hot-ink:#a87c00;
-    --go:#0d8f8f; --go-wash:rgba(13,143,143,.12);
+    --go:#00bcb0; --go-wash:rgba(0,188,176,.20); --go-ink:#fff;
+    --go-deep:#007f77;
   }
   @media (prefers-color-scheme: dark){
     :root:not([data-theme="light"]){
@@ -23,7 +24,8 @@
       --faint:#6f6c66; --line:#2d3034; --accent:#7fb088; --accent-soft:#222b24;
       --warm:#d9a85c; --stale:#e08a53;
       --hot:#ffd84d; --hot-wash:rgba(255,216,77,.20); --hot-ink:#ffd84d;
-      --go:#2dd4bf; --go-wash:rgba(45,212,191,.14);
+      --go:#24e6cf; --go-wash:rgba(36,230,207,.22); --go-ink:#06201d;
+      --go-deep:#24e6cf;
     }
   }
   :root[data-theme="dark"]{
@@ -31,7 +33,8 @@
     --faint:#6f6c66; --line:#2d3034; --accent:#7fb088; --accent-soft:#222b24;
     --warm:#d9a85c; --stale:#e08a53;
     --hot:#ffd84d; --hot-wash:rgba(255,216,77,.20); --hot-ink:#ffd84d;
-    --go:#2dd4bf; --go-wash:rgba(45,212,191,.14);
+    --go:#24e6cf; --go-wash:rgba(36,230,207,.22); --go-ink:#06201d;
+    --go-deep:#24e6cf;
   }
   *{box-sizing:border-box}
   html,body{margin:0;background:var(--bg);color:var(--ink)}
@@ -221,18 +224,26 @@
   /* Started but not finished. It has to sit alongside the highlighter
      without fighting it, so it is a word on the task rather than a wash:
      a task can be both the critical one and the one under way. */
-  .t .ongo{font-size:9.5px;font-weight:700;letter-spacing:.3px;
-    text-transform:uppercase;color:var(--go);background:var(--go-wash);
-    border:1px solid var(--go);border-radius:999px;padding:0 5px;
-    margin-left:6px;white-space:nowrap;vertical-align:1px}
+  .t .ongo{font-size:9.5px;font-weight:800;letter-spacing:.5px;
+    text-transform:uppercase;color:var(--go-ink);background:var(--go);
+    border-radius:999px;padding:1px 6px;margin-left:6px;white-space:nowrap;
+    vertical-align:1px;box-shadow:0 1px 4px var(--go-wash)}
   .t.run.done .ongo{display:none}
+  /* Under way should catch the eye from across the list, the way the
+     highlighter does — a stripe and a wash of its own, unless the task is
+     also the critical one, where the yellow keeps the row and the pill
+     carries the colour. */
+  .t.run:not(.hot):not(.done){background:var(--go-wash);border-radius:8px;
+    box-shadow:inset 3px 0 0 var(--go);padding:5px 6px 5px 9px}
+  .t.run:not(.hot)+.t,.t+.t.run:not(.hot){border-top-color:transparent}
+  .t.run .txt{font-weight:600}
   .t .rb{border:0;background:none;color:var(--faint);padding:0 2px;
     flex:none;font-size:13px;line-height:1.2;cursor:pointer}
   .t .rb.on{color:var(--go)}
   .pip.run{background:linear-gradient(90deg,var(--go) 0 55%,
-    rgba(127,127,127,.28) 55% 100%)}
+    var(--go-deep) 55% 100%);opacity:.95}
   .peek li i.run{background:linear-gradient(90deg,var(--go) 0 55%,
-    rgba(127,127,127,.28) 55% 100%)}
+    var(--go-deep) 55% 100%)}
   .t .hb{border:0;background:none;color:var(--faint);padding:0 2px;
     flex:none;font-size:13px;line-height:1.2;cursor:pointer}
   .t .hb.on{color:var(--hot-ink)}
