@@ -177,27 +177,38 @@
   .more{font-size:9px;color:var(--faint);text-align:center}
 
   .box{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);
-    padding:13px 15px;margin-bottom:12px}
-  .box h3{font-size:11.5px;margin:0 0 9px;text-transform:uppercase;
+    padding:11px 13px;margin-bottom:11px}
+  .box h3{font-size:11.5px;margin:0 0 7px;text-transform:uppercase;
     letter-spacing:.06em;color:var(--muted);display:flex;align-items:center;gap:7px}
   .box h3 .c{margin-left:auto;color:var(--faint);font-size:11px;letter-spacing:0}
   ul{margin:0;padding:0;list-style:none}
-  .t{display:flex;gap:8px;padding:6px 0;align-items:flex-start}
+  .t{display:flex;gap:7px;padding:5px 0;align-items:flex-start;position:relative}
+  /* The buttons used to sit in the flow and hold their width even while
+     invisible, which in a 316px column left the task itself about a
+     hundred pixels to wrap in. They float now: the text gets the whole
+     row, and the controls come back over it on hover. */
+  .t .acts{position:absolute;right:-2px;top:0;display:flex;align-items:center;
+    gap:0;padding:1px 2px;border-radius:7px;background:var(--panel);
+    box-shadow:0 0 0 1px var(--line), -7px 0 7px -5px var(--panel);
+    opacity:0;pointer-events:none}
+  .t:hover .acts,.t:focus-within .acts{opacity:1;pointer-events:auto}
   .t+.t{border-top:1px solid var(--line)}
   .t input[type=checkbox]{margin-top:3px;flex:none;width:15px;height:15px;
     accent-color:var(--accent);cursor:pointer}
   .t .txt{flex:1;min-width:0;word-wrap:break-word;cursor:text}
   .t.done .txt{text-decoration:line-through;color:var(--faint)}
-  .t .lane-tag{font-size:10px;color:var(--muted);border:1px solid var(--line);
+  .t .lane-tag{font-size:9.5px;color:var(--muted);border:1px solid var(--line);
     padding:0 5px;border-radius:999px;margin-left:5px;white-space:nowrap}
   .t .when{font-size:10.5px;color:var(--stale);margin-left:5px;white-space:nowrap}
-  .t .x{opacity:0;border:0;background:none;color:var(--faint);padding:0 3px;flex:none}
+  .t .x{opacity:0;border:0;background:none;color:var(--faint);padding:0 3px;
+    flex:none;cursor:pointer}
   .t:hover .x{opacity:1}
+  .t .acts .x{opacity:1}
   .t .x:hover{color:var(--stale)}
 
   .t .body{flex:1;min-width:0}
-  .t .note{font-size:11.5px;color:var(--muted);white-space:pre-wrap;
-    margin-top:4px;border-left:2px solid var(--line);padding-left:8px;
+  .t .note{font-size:11px;color:var(--muted);white-space:pre-wrap;
+    margin-top:3px;border-left:2px solid var(--line);padding-left:6px;
     cursor:text}
   .t .note:hover{border-left-color:var(--accent)}
   /* The one thing that must happen today, marked by hand: a highlighter
@@ -215,23 +226,21 @@
     border:1px solid var(--go);border-radius:999px;padding:0 5px;
     margin-left:6px;white-space:nowrap;vertical-align:1px}
   .t.run.done .ongo{display:none}
-  .t .rb{opacity:0;border:0;background:none;color:var(--faint);padding:0 2px;
+  .t .rb{border:0;background:none;color:var(--faint);padding:0 2px;
     flex:none;font-size:13px;line-height:1.2;cursor:pointer}
-  .t:hover .rb{opacity:1}
-  .t .rb.on{opacity:1;color:var(--go)}
+  .t .rb.on{color:var(--go)}
   .pip.run{background:linear-gradient(90deg,var(--go) 0 55%,
     rgba(127,127,127,.28) 55% 100%)}
   .peek li i.run{background:linear-gradient(90deg,var(--go) 0 55%,
     rgba(127,127,127,.28) 55% 100%)}
-  .t .hb{opacity:0;border:0;background:none;color:var(--faint);padding:0 2px;
+  .t .hb{border:0;background:none;color:var(--faint);padding:0 2px;
     flex:none;font-size:13px;line-height:1.2;cursor:pointer}
-  .t:hover .hb{opacity:1}
-  .t .hb.on{opacity:1;color:var(--hot-ink)}
+  .t .hb.on{color:var(--hot-ink)}
   .pip.hot{background:var(--hot)}
   .peek li i.hot{background:var(--hot)}
-  .t .nb{opacity:0;border:0;background:none;color:var(--faint);padding:0 3px;flex:none}
-  .t .nb.has{opacity:1;color:var(--accent)}
-  .t:hover .nb{opacity:1}
+  .t .nb{border:0;background:none;color:var(--faint);padding:0 3px;flex:none;
+    cursor:pointer}
+  .t .nb.has{color:var(--accent)}
   .pip{position:relative}
   .pip.noted::after{content:"";position:absolute;right:1px;top:1px;bottom:1px;
     width:2px;background:var(--bg);border-radius:1px;opacity:.9}
@@ -1801,7 +1810,7 @@ function taskLi(e, opts){
 
   const nb = document.createElement("button");
   nb.className = "nb" + (e.note ? " has" : "");
-  nb.type = "button"; nb.textContent = e.note ? "✎" : "+ note";
+  nb.type = "button"; nb.textContent = "✎";
   nb.title = e.note ? "Edit the note" : "Add a note about what happened";
   nb.onclick = () => { note.style.display = ""; editNote(note, e); };
 
@@ -1827,7 +1836,10 @@ function taskLi(e, opts){
   rb.onclick = () => patch("entries", e.id,
     {run: !e.run, done: e.run ? !!e.done : false, updated: Date.now()});
 
-  li.append(cb, body, rb, hb, nb, cut, dup, x);
+  const acts = document.createElement("div");
+  acts.className = "acts";
+  acts.append(rb, hb, nb, cut, dup, x);
+  li.append(cb, body, acts);
   return li;
 }
 
