@@ -127,6 +127,11 @@
   .sta.zz{background:rgba(59,130,246,.16);color:#3b82f6}
   .sta.sh{background:rgba(127,127,127,.2);color:var(--faint)}
   .seg.tiny button{padding:3px 8px;font-size:11px}
+  .shows{display:flex;gap:11px;align-items:center;font-size:11px;
+    color:var(--muted)}
+  .shows label{display:flex;gap:4px;align-items:center;cursor:pointer}
+  .shows label.none{opacity:.45}
+  .shows i{font-style:normal;color:var(--faint);margin-left:3px}
   .lane .m{font-size:10.5px;color:var(--faint);white-space:nowrap;
     overflow:hidden;text-overflow:ellipsis}
   .dot{width:6px;height:6px;border-radius:50%;flex:none;margin-top:6px}
@@ -411,13 +416,10 @@
           <button class="btn sm" id="next">later ›</button>
           <span class="sub" id="range"></span>
           <span class="spacer"></span>
-          <label class="sub" style="display:flex;gap:5px;align-items:center">
-            <input type="checkbox" id="hideQuiet"> hide quiet tracks
-          </label>
-          <div class="seg tiny" id="laneShow">
-            <button type="button" data-s="run" class="on">Running</button>
-            <button type="button" data-s="rest">+ sleeping</button>
-            <button type="button" data-s="all">All</button>
+          <div class="shows" id="laneShow" title="Which tracks the board shows">
+            <label><input type="checkbox" data-s="" checked>running<i></i></label>
+            <label><input type="checkbox" data-s="sleep">sleeping<i></i></label>
+            <label><input type="checkbox" data-s="closed">closed<i></i></label>
           </div>
           <button class="btn sm" id="addLane">+ track</button>
         </div>
@@ -728,7 +730,6 @@ let lanes = [], entries = [], templates = [], boards = [], supplies = [];
 let curBoard = null;        // id of the project tab in view
 let anchor = null;          // leftmost day shown on the board
 let span = 21;              // days across
-let hideQuiet = false;
 let ready = {lanes:false, entries:false, boards:false};
 
 /* A track or task written before projects existed has no board field; it
@@ -1326,8 +1327,9 @@ document.addEventListener("keydown", e=>{
    way this month is asleep. Neither is thrown away. A sleeping track
    still takes new tasks — it is there for the experiment you will come
    back to — while a closed one is kept for the record and drops out of
-   the pickers. The toggle above the board decides which you are looking
-   at, and that choice is remembered. */
+   the pickers. The three tickboxes above the board decide which kinds
+   you are looking at — any combination of them — and that choice is
+   remembered. */
 const STATES = {
   "":       {label:"Running",
              hint:"On the board as usual."},
@@ -1340,39 +1342,41 @@ const STATES = {
 };
 const laneState = l => (l && STATES[l.state]) ? l.state : "";
 
-let showState = "run";
-try { const v = localStorage.getItem("board-show");
-      if (v==="run"||v==="rest"||v==="all") showState = v; } catch(e){}
+let showSet = {"":true, sleep:false, closed:false};
+try {
+  const v = localStorage.getItem("board-show");
+  if (v === "rest")      showSet = {"":true, sleep:true,  closed:false};
+  else if (v === "all")  showSet = {"":true, sleep:true,  closed:true};
+  else if (v && v[0] === "{"){
+    const o = JSON.parse(v);
+    showSet = {"":!!o[""], sleep:!!o.sleep, closed:!!o.closed};
+  }
+} catch(e){}
+function keepShow(){
+  try { localStorage.setItem("board-show", JSON.stringify(showSet)); } catch(e){}
+}
+function showKind(k){
+  if (showSet[k]) return;
+  showSet[k] = true; keepShow(); paint();
+}
 
 function paintShow(){
   const mine = lanes.filter(l=>boardOf(l)===curBoard);
-  const nS = mine.filter(l=>laneState(l)==="sleep").length;
-  const nC = mine.filter(l=>laneState(l)==="closed").length;
-  const btns = $("laneShow").querySelectorAll("button");
-  btns.forEach(b=>b.classList.toggle("on", b.dataset.s===showState));
-  btns[1].textContent = "+ sleeping" + (nS ? " ("+nS+")" : "");
-  btns[2].textContent = nC ? "All (+"+nC+" closed)" : "All";
-  // nothing is put away, so there is nothing to choose between
-  $("laneShow").classList.toggle("hide", !nS && !nC && showState==="run");
+  $("laneShow").querySelectorAll("input").forEach(cb=>{
+    const k = cb.dataset.s;
+    cb.checked = !!showSet[k];
+    const n = mine.filter(l=>laneState(l)===k).length;
+    cb.parentNode.querySelector("i").textContent = n ? "("+n+")" : "";
+    // faded, not hidden, so the row of ticks never shifts under the mouse
+    cb.parentNode.classList.toggle("none", !n);
+  });
 }
-$("laneShow").querySelectorAll("button").forEach(b=>{
-  b.onclick = () => {
-    showState = b.dataset.s;
-    try { localStorage.setItem("board-show", showState); } catch(e){}
-    paint();
-  };
+$("laneShow").querySelectorAll("input").forEach(cb=>{
+  cb.onchange = () => { showSet[cb.dataset.s] = cb.checked; keepShow(); paint(); };
 });
 
 function visibleLanes(){
-  let ls = lanes.filter(l=>boardOf(l)===curBoard);
-  if (showState !== "all")
-    ls = ls.filter(l => laneState(l) === ""
-                     || (showState === "rest" && laneState(l) === "sleep"));
-  if (hideQuiet){
-    const from = anchor, to = addDays(anchor, span-1);
-    ls = ls.filter(l => entries.some(e=>e.lane===l.id && e.date>=from && e.date<=to));
-  }
-  return ls;
+  return lanes.filter(l=>boardOf(l)===curBoard && showSet[laneState(l)]);
 }
 
 function paint(){
@@ -1554,11 +1558,17 @@ function paintGrid(){
   grid.append(h);
 
   if (!ls.length){
+    // a board can be empty because there is nothing on it, or because
+    // every kind of track it holds is unticked just now
+    const any = lanes.filter(l=>boardOf(l)===curBoard).length;
     const m = document.createElement("div");
     m.className = "msg";
-    m.innerHTML = "<h2>No tracks yet</h2>";
+    m.innerHTML = any ? "<h2>Nothing ticked</h2>" : "<h2>No tracks yet</h2>";
     const p = document.createElement("p"); p.className="sub";
-    p.textContent = "Add a track for each experiment you're running in parallel.";
+    p.textContent = any
+      ? "This project has " + any + " track" + (any===1?"":"s")
+        + ", all of a kind you have unticked above the board."
+      : "Add a track for each experiment you're running in parallel.";
     m.append(p);
     grid.append(m);
     grid.append(looseRow(days));
@@ -3035,13 +3045,11 @@ $("laneDlg").addEventListener("close", ()=>{
                  : statePick==="closed" ? "Closed \u201c"+name+"\u201d"
                  : "Woke \u201c"+name+"\u201d up";
       pushUndo(word, () => patch("lanes", id, {state:wasState}));
-      if (statePick && showState === "run")
-        toast(word + " \u2014 use the toggle above the board to see it",
-              "Show it", () => {
-                showState = statePick==="sleep" ? "rest" : "all";
-                try { localStorage.setItem("board-show", showState); } catch(e){}
-                paint();
-              });
+      const kind = statePick;
+      if (kind && !showSet[kind])
+        toast(word + " \u2014 tick \u201c" + STATES[kind].label.toLowerCase()
+                + "\u201d above the board to see it",
+              "Show it", () => showKind(kind));
     }
     if (was !== board){
       // its tasks follow the track, so move any loose ones too
@@ -3286,7 +3294,6 @@ $("addLane").onclick = () => openLane(null);
 $("prev").onclick = () => { anchor = addDays(anchor, -7); paint(); };
 $("next").onclick = () => { anchor = addDays(anchor, 7); paint(); };
 $("today").onclick = () => { anchor = addDays(todayIso(), -(span-7)); paint(); };
-$("hideQuiet").onchange = e => { hideQuiet = e.target.checked; paint(); };
 
 $("exportBtn").onclick = async () => {
   const days = Array.from({length:span},(_,i)=>addDays(anchor,i));
