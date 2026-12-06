@@ -115,6 +115,18 @@
      taller — the full name is in the tooltip, and in the track's settings. */
   .lane .nm{flex:1;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;
     -webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+  .row.rest{background:repeating-linear-gradient(135deg,transparent 0 7px,
+    rgba(127,127,127,.05) 7px 14px)}
+  .row.rest .cell{opacity:.52}
+  .row.rest .lane .nm{opacity:.72}
+  .row.shut .lane .nm{text-decoration:line-through;
+    text-decoration-thickness:1px;opacity:.58}
+  .lane .sta{font-size:8.5px;font-weight:700;letter-spacing:.4px;
+    text-transform:uppercase;border-radius:4px;padding:1px 4px;flex:none;
+    align-self:flex-start;margin-top:1px}
+  .sta.zz{background:rgba(59,130,246,.16);color:#3b82f6}
+  .sta.sh{background:rgba(127,127,127,.2);color:var(--faint)}
+  .seg.tiny button{padding:3px 8px;font-size:11px}
   .lane .m{font-size:10.5px;color:var(--faint);white-space:nowrap;
     overflow:hidden;text-overflow:ellipsis}
   .dot{width:6px;height:6px;border-radius:50%;flex:none;margin-top:6px}
@@ -402,6 +414,11 @@
           <label class="sub" style="display:flex;gap:5px;align-items:center">
             <input type="checkbox" id="hideQuiet"> hide quiet tracks
           </label>
+          <div class="seg tiny" id="laneShow">
+            <button type="button" data-s="run" class="on">Running</button>
+            <button type="button" data-s="rest">+ sleeping</button>
+            <button type="button" data-s="all">All</button>
+          </div>
           <button class="btn sm" id="addLane">+ track</button>
         </div>
         <div class="scroll" id="scroll">
@@ -639,6 +656,15 @@
   <div class="field">
     <label>Shade</label>
     <div class="chips" id="laneTint"></div>
+  </div>
+  <div class="field" id="laneStateField">
+    <label>State</label>
+    <div class="seg tiny" id="laneState">
+      <button type="button" data-s="">Running</button>
+      <button type="button" data-s="sleep">Sleeping</button>
+      <button type="button" data-s="closed">Closed</button>
+    </div>
+    <div class="sub" id="laneStateHint"></div>
   </div>
   <div class="foot">
     <button class="btn pri" id="laneSave" value="save">Save</button>
@@ -1040,6 +1066,7 @@ function recordText(){
       const done = runs.filter(e=>e.done).length;
       const bits = [];
       if (l.complete) bits.push("complete");
+      if (laneState(l)) bits.push(STATES[laneState(l)].label.toLowerCase());
       if (laneMark(l)) bits.push(laneMark(l));
       out.push("");
       out.push("— " + l.name + (bits.length ? "  [" + bits.join(", ") + "]" : ""));
@@ -1084,7 +1111,8 @@ function recordTsv(){
   for (const bid of boardIds()){
     const nm = boardName(bid);
     for (const l of recordLanes(bid)){
-      const st = l.complete ? "complete" : "open";
+      const st = laneState(l) ? STATES[laneState(l)].label.toLowerCase()
+               : l.complete ? "complete" : "open";
       for (const e of trackRuns(l.id)){
         rows.push([nm, l.name, st, laneMark(l), e.date, wd(e.date),
                    e.text, e.done?"yes":"no", e.note||""].map(cleanCell).join("\t"));
@@ -1293,8 +1321,53 @@ document.addEventListener("keydown", e=>{
 });
 
 /* ----------------------------------------------------------- rendering */
+/* ------------------------------------------------------- track states
+   A track that is finished is closed; one you simply don't want in the
+   way this month is asleep. Neither is thrown away. A sleeping track
+   still takes new tasks — it is there for the experiment you will come
+   back to — while a closed one is kept for the record and drops out of
+   the pickers. The toggle above the board decides which you are looking
+   at, and that choice is remembered. */
+const STATES = {
+  "":       {label:"Running",
+             hint:"On the board as usual."},
+  "sleep":  {label:"Sleeping",
+             hint:"Out of the way for now, but still here \u2014 you can schedule "
+                + "tasks on it and wake it whenever you need it."},
+  "closed": {label:"Closed",
+             hint:"Finished. Kept for the record, hidden from the board and "
+                + "left out of the task pickers."}
+};
+const laneState = l => (l && STATES[l.state]) ? l.state : "";
+
+let showState = "run";
+try { const v = localStorage.getItem("board-show");
+      if (v==="run"||v==="rest"||v==="all") showState = v; } catch(e){}
+
+function paintShow(){
+  const mine = lanes.filter(l=>boardOf(l)===curBoard);
+  const nS = mine.filter(l=>laneState(l)==="sleep").length;
+  const nC = mine.filter(l=>laneState(l)==="closed").length;
+  const btns = $("laneShow").querySelectorAll("button");
+  btns.forEach(b=>b.classList.toggle("on", b.dataset.s===showState));
+  btns[1].textContent = "+ sleeping" + (nS ? " ("+nS+")" : "");
+  btns[2].textContent = nC ? "All (+"+nC+" closed)" : "All";
+  // nothing is put away, so there is nothing to choose between
+  $("laneShow").classList.toggle("hide", !nS && !nC && showState==="run");
+}
+$("laneShow").querySelectorAll("button").forEach(b=>{
+  b.onclick = () => {
+    showState = b.dataset.s;
+    try { localStorage.setItem("board-show", showState); } catch(e){}
+    paint();
+  };
+});
+
 function visibleLanes(){
   let ls = lanes.filter(l=>boardOf(l)===curBoard);
+  if (showState !== "all")
+    ls = ls.filter(l => laneState(l) === ""
+                     || (showState === "rest" && laneState(l) === "sleep"));
   if (hideQuiet){
     const from = anchor, to = addDays(anchor, span-1);
     ls = ls.filter(l => entries.some(e=>e.lane===l.id && e.date>=from && e.date<=to));
@@ -1316,6 +1389,7 @@ function paint(){
 
   if (!anchor) anchor = addDays(todayIso(), -(span-7));
   paintTabs(); paintStats(); paintGrid(); paintToday(); paintCarry();
+  paintShow();
   paintStalled(); paintSupplies(); fillLanePickers(); paintQuickDate(); stamp();
   const bare = !lanes.length && !entries.length;
   const w = $("welcome");
@@ -1371,7 +1445,7 @@ function stamp(){
 }
 
 function paintStats(){
-  const mine = lanes.filter(l=>boardOf(l)===curBoard);
+  const mine = lanes.filter(l=>boardOf(l)===curBoard && laneState(l)==="");
   const st = mine.map(l=>laneStatus(l.id));
   const open = entries.filter(e=>!e.done && e.date<=todayIso() && onBoard(e)
                                  && !laneDone(e.lane)).length;
@@ -1494,8 +1568,10 @@ function paintGrid(){
 
   for (const l of ls){
     const st = laneStatus(l.id);
+    const sv = laneState(l);
     const row = document.createElement("div");
-    row.className = "row st-"+st.status;
+    row.className = "row st-"+st.status
+      + (sv==="sleep" ? " rest" : sv==="closed" ? " rest shut" : "");
 
     row.dataset.lane = l.id;
 
@@ -1517,7 +1593,15 @@ function paintGrid(){
     sum.title = "Write up this experiment";
     sum.onclick = ev => { ev.stopPropagation(); openSummary(l); };
     sum.onmousedown = ev => ev.stopPropagation();
-    n.append(dot, nm, flagButton(l), sum);
+    n.append(dot, nm);
+    if (sv){
+      const sta = document.createElement("span");
+      sta.className = "sta " + (sv==="sleep" ? "zz" : "sh");
+      sta.textContent = sv==="sleep" ? "zzz" : "closed";
+      sta.title = STATES[sv].hint;
+      n.append(sta);
+    }
+    n.append(flagButton(l), sum);
     const m = document.createElement("span"); m.className="m";
     m.textContent = st.status==="complete"
       ? "complete · "+st.count+(st.count===1?" entry":" entries")
@@ -1759,7 +1843,9 @@ function paintCarry(){
 }
 
 function paintStalled(){
-  const st = lanes.filter(l=>boardOf(l)===curBoard).map(l=>({l, s:laneStatus(l.id)}))
+  // a sleeping or closed track is idle on purpose; don't nag about it
+  const st = lanes.filter(l=>boardOf(l)===curBoard && laneState(l)==="")
+    .map(l=>({l, s:laneStatus(l.id)}))
     .filter(x=>x.s.status==="stalled")
     .sort((a,b)=>b.s.idle-a.s.idle);
   $("stalledBox").classList.toggle("hide", !st.length);
@@ -1788,9 +1874,12 @@ function fillLanePickers(){
       const o = document.createElement("option");
       o.value=""; o.textContent="no track"; sel.append(o);
     }
-    lanes.filter(l=>boardOf(l)===curBoard).forEach(l=>{
+    lanes.filter(l=>boardOf(l)===curBoard
+                 && (laneState(l)!=="closed" || l.id===keep)).forEach(l=>{
       const o = document.createElement("option");
-      o.value = l.id; o.textContent = l.name; sel.append(o);
+      o.value = l.id; o.textContent = l.name
+        + (laneState(l)==="sleep" ? " (sleeping)" : "");
+      sel.append(o);
     });
     if (keep) sel.value = keep;
   }
@@ -2846,7 +2935,15 @@ $("boardDlg").addEventListener("close", ()=>{
   pushUndo("Added project “"+name+"”", () => remove("boards", id));
 });
 
-let laneCtx = null;
+let laneCtx = null, statePick = "";
+function paintLaneState(){
+  $("laneState").querySelectorAll("button").forEach(b=>
+    b.classList.toggle("on", b.dataset.s === statePick));
+  $("laneStateHint").textContent = STATES[statePick].hint;
+}
+$("laneState").querySelectorAll("button").forEach(b=>{
+  b.onclick = () => { statePick = b.dataset.s; paintLaneState(); };
+});
 function openLane(lane){
   laneCtx = lane;
   $("laneTitle").textContent = lane ? "Edit track" : "New track";
@@ -2860,6 +2957,8 @@ function openLane(lane){
   sel.value = lane ? boardOf(lane) : curBoard;
   tintPick = lane ? (lane.color||0) : 0;
   paintLaneTint();
+  statePick = lane ? laneState(lane) : "";
+  paintLaneState();
   $("laneDelete").classList.toggle("hide", !lane);
   $("laneCopy").classList.toggle("hide", !lane);
   if (lane){
@@ -2928,7 +3027,22 @@ $("laneDlg").addEventListener("close", ()=>{
   if (!name) return;
   if (laneCtx){
     const was = boardOf(laneCtx), id = laneCtx.id;
-    patch("lanes", id, {name, board, color:tintPick});
+    const wasState = laneState(laneCtx);
+    patch("lanes", id, {name, board, color:tintPick, state:statePick});
+    if (wasState !== statePick){
+      // put away out of sight, so say where it went and offer the way back
+      const word = statePick==="sleep" ? "Put \u201c"+name+"\u201d to sleep"
+                 : statePick==="closed" ? "Closed \u201c"+name+"\u201d"
+                 : "Woke \u201c"+name+"\u201d up";
+      pushUndo(word, () => patch("lanes", id, {state:wasState}));
+      if (statePick && showState === "run")
+        toast(word + " \u2014 use the toggle above the board to see it",
+              "Show it", () => {
+                showState = statePick==="sleep" ? "rest" : "all";
+                try { localStorage.setItem("board-show", showState); } catch(e){}
+                paint();
+              });
+    }
     if (was !== board){
       // its tasks follow the track, so move any loose ones too
       entries.filter(e=>e.lane===id).forEach(e=>patch("entries", e.id, {board}));
@@ -2937,7 +3051,8 @@ $("laneDlg").addEventListener("close", ()=>{
     }
   }
   else save("lanes", uuid(), {name, order:lanes.length, board, color:tintPick,
-                              archived:false, created:Date.now()});
+                              state:statePick, archived:false,
+                              created:Date.now()});
 });
 
 /* ----------------------------------------------------------- protocols */
