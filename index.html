@@ -570,6 +570,34 @@
   .protobar .p:hover{border-color:var(--accent);background:var(--accent-soft)}
   .protobar .p span{color:var(--faint);font-size:11px;margin-left:4px}
   .protobar .none{color:var(--faint);font-size:12.5px;padding:5px 0}
+  /* the paper library: folders of links, nothing heavier */
+  .paps{max-height:330px;overflow:auto;border:1px solid var(--line);
+    border-radius:8px;margin-bottom:10px}
+  .paps .pr{display:flex;gap:8px;align-items:flex-start;padding:8px 10px}
+  .paps .pr+.pr{border-top:1px solid var(--line)}
+  .paps .pr:hover{background:var(--accent-soft)}
+  .paps .pr.read .tt{color:var(--faint)}
+  .paps .dot{flex:none;width:9px;height:9px;border-radius:50%;margin-top:5px;
+    border:1.5px solid var(--accent);background:transparent;padding:0;cursor:pointer}
+  .paps .pr.read .dot{background:var(--accent)}
+  .paps .mid{flex:1;min-width:0}
+  .paps .tt{display:block;font-size:13px;line-height:1.35;color:var(--ink);
+    text-decoration:none;word-break:break-word}
+  .paps .tt:hover{text-decoration:underline;color:var(--accent)}
+  .paps .meta{display:block;font-size:11.5px;color:var(--faint);margin-top:1px;
+    word-break:break-word}
+  .paps .nt{display:block;font-size:12px;color:var(--ink);opacity:.8;margin-top:3px;
+    cursor:text}
+  .paps .side{display:flex;gap:4px;align-items:center;flex:none}
+  .paps select{font-size:11.5px;padding:3px 5px;border:1px solid var(--line);
+    border-radius:7px;background:var(--sunk);color:var(--ink);max-width:118px}
+  .paps .x{border:0;background:transparent;color:var(--faint);font-size:14px;
+    line-height:1;padding:3px 5px;border-radius:6px;cursor:pointer}
+  .paps .x:hover{background:var(--stale);color:#fff}
+  .paps .none{display:block;padding:14px 12px;color:var(--faint);font-size:12.5px}
+  .papbar{display:flex;gap:6px;align-items:center;margin-bottom:9px}
+  .papbar input{flex:1;min-width:0;padding:7px 9px;border:1px solid var(--line);
+    border-radius:8px;background:var(--sunk);color:var(--ink)}
   .plist{max-height:190px;overflow:auto;border:1px solid var(--line);
     border-radius:8px;margin-bottom:10px}
   .plist .pi{display:flex;gap:8px;align-items:center;padding:7px 10px;cursor:pointer}
@@ -622,6 +650,7 @@
     <span class="sub" id="span"></span>
     <span class="spacer"></span>
     <button class="btn" id="tplBtn">Protocols</button>
+    <button class="btn" id="papBtn">Papers</button>
     <button class="btn" id="recBtn">Full record</button>
     <button class="btn" id="exportBtn">Copy as TSV</button>
     <button class="btn" id="fileBtn">Save to a file…</button>
@@ -650,6 +679,8 @@
           of steps onto that track.</li>
         <li><b>Tabs at the top</b> are separate projects, each with its own
           tracks and tasks.</li>
+        <li><b>Papers</b> keeps links and DOIs in folders. Pin one to a track
+          and it shows up in every cell on that track.</li>
       </ol>
       <p class="sub">Everything is saved in this browser only. Use
         <b>Back up</b> now and then — clearing site data wipes the board, and
@@ -743,6 +774,9 @@
 <dialog id="askDlg"><form method="dialog" class="dlg">
   <h2 id="askTitle">Are you sure?</h2>
   <div class="sub" id="askBody"></div>
+  <div class="field hide" id="askFieldWrap" style="margin-top:10px">
+    <input id="askField" placeholder="Name…">
+  </div>
   <div class="foot">
     <button class="btn pri" id="askYes" value="yes">Delete</button>
     <span class="spacer"></span>
@@ -762,6 +796,10 @@
   <div class="field" id="cellProtoWrap">
     <label>Insert a protocol from this day</label>
     <div class="protobar" id="cellProto"></div>
+  </div>
+  <div class="field hide" id="cellPapWrap">
+    <label>Papers on this track</label>
+    <div class="protobar" id="cellPapers"></div>
   </div>
   <div class="foot">
     <button class="btn pri" id="cellSave" value="save">Add entry</button>
@@ -985,13 +1023,40 @@
   </div>
 </form></dialog>
 
+<!-- links to papers, kept in folders; no files, just where to find them -->
+<dialog id="papDlg"><form method="dialog" class="dlg">
+  <h2>Papers</h2>
+  <div class="sub">Paste a DOI or a link and it lands in the folder you have open.
+    A DOI fills in its own title from Crossref. Papers are shared across projects.</div>
+  <div class="papbar" style="margin-top:10px">
+    <input id="papAdd" placeholder="Paste a DOI, bioRxiv or journal link…">
+    <button class="btn sm pri" id="papAddBtn" type="button">Add</button>
+  </div>
+  <div class="field">
+    <label>Folders</label>
+    <div class="protobar" id="papFolders"></div>
+  </div>
+  <div class="papbar">
+    <input id="papSearch" placeholder="Search every folder…">
+    <button class="btn sm" id="papNewFolder" type="button">+ folder</button>
+    <button class="btn sm" id="papDelFolder" type="button">Delete folder</button>
+  </div>
+  <div class="paps" id="papList"></div>
+  <div class="foot">
+    <span class="spacer"></span>
+    <button class="btn" value="cancel">Close</button>
+  </div>
+</form></dialog>
+
+
 <script>
 "use strict";
 
 /* ---------------------------------------------------------------- state */
 const WARM = 3, STALE = 8;
 let db = null, uid = null;
-let lanes = [], entries = [], templates = [], boards = [], supplies = [];
+let lanes = [], entries = [], templates = [], boards = [], supplies = [],
+    papers = [];
 let curBoard = null;        // id of the project tab in view
 let anchor = null;          // leftmost day shown on the board
 let span = 21;              // days across
@@ -1070,7 +1135,8 @@ function laneStatus(id){
    account, no server, works offline. Export regularly - clearing site data
    or using another browser means starting over. */
 const KEY = "experiment-board-v1";
-let bank = {boards:{}, lanes:{}, entries:{}, templates:{}, supplies:{}};
+let bank = {boards:{}, lanes:{}, entries:{}, templates:{}, supplies:{},
+            papers:{}};
 
 function load(){
   let raw = null;
@@ -1078,7 +1144,7 @@ function load(){
   if (raw){
     try {
       const parsed = JSON.parse(raw);
-      for (const c of ["boards","lanes","entries","templates","supplies"])
+      for (const c of ["boards","lanes","entries","templates","supplies","papers"])
         bank[c] = parsed[c] || {};
     } catch(e){ console.error("Saved data could not be read", e); }
   }
@@ -1110,10 +1176,12 @@ function refresh(){
   entries = list("entries");
   templates = list("templates");
   supplies = list("supplies");
+  papers = list("papers");
   ready = {boards:true, lanes:true, entries:true};
   paint();
   fillTemplateList();
-  if ($("cellDlg") && $("cellDlg").open) paintCellProtocols();
+  if ($("cellDlg") && $("cellDlg").open){ paintCellProtocols(); paintCellPapers(); }
+  if ($("papDlg") && $("papDlg").open) paintPapers();
 }
 
 async function boot(){ load(); await restoreFileLink(); }
@@ -1226,7 +1294,7 @@ async function reconnectFile(){
   const text = await (await fileHandle.getFile()).text();
   try {
     const parsed = JSON.parse(text);
-    for (const c of ["boards","lanes","entries","templates","supplies"])
+    for (const c of ["boards","lanes","entries","templates","supplies","papers"])
       bank[c] = parsed[c] || {};
     persist(); refresh();
   } catch(e){}
@@ -1245,7 +1313,7 @@ async function restoreFileLink(){
   if (state === "granted"){
     try {
       const parsed = JSON.parse(await (await h.getFile()).text());
-      for (const c of ["boards","lanes","entries","templates","supplies"])
+      for (const c of ["boards","lanes","entries","templates","supplies","papers"])
         bank[c] = parsed[c] || {};
       persist(); refresh();
     } catch(e){}
@@ -1482,7 +1550,7 @@ async function importAll(file){
     "Replace");
   if (!ok) return;
   const before = JSON.parse(JSON.stringify(bank));
-  for (const c of ["boards","lanes","entries","templates","supplies"]) bank[c] = parsed[c] || {};
+  for (const c of ["boards","lanes","entries","templates","supplies","papers"]) bank[c] = parsed[c] || {};
   persist(); refresh();
   pushUndo("Restored a backup", async () => { bank = before; persist(); refresh(); });
 }
@@ -1539,6 +1607,27 @@ function ask(title, body, yesLabel){
     };
     dlg.addEventListener("close", done);
     dlg.showModal();
+  });
+}
+
+/* The same dialog, with one line to type in: used for naming things. */
+function askText(title, body, value){
+  return new Promise(resolve=>{
+    const dlg = $("askDlg");
+    $("askTitle").textContent = title;
+    $("askBody").textContent = body || "";
+    $("askYes").textContent = "Save";
+    $("askFieldWrap").classList.remove("hide");
+    $("askField").value = value || "";
+    dlg.returnValue = "";
+    const done = () => {
+      dlg.removeEventListener("close", done);
+      $("askFieldWrap").classList.add("hide");
+      resolve(dlg.returnValue === "yes" ? $("askField").value.trim() : "");
+    };
+    dlg.addEventListener("close", done);
+    dlg.showModal();
+    setTimeout(()=>$("askField").focus(), 40);
   });
 }
 
@@ -2228,6 +2317,7 @@ function openCell(lane, date){
     .forEach(e=>list.append(taskLi(e,{})));
   $("cellText").value = "";
   paintCellProtocols();
+  paintCellPapers();
   $("cellDlg").showModal();
   setTimeout(()=>$("cellText").focus(), 40);
 }
@@ -4038,6 +4128,292 @@ $("tplDlg").addEventListener("close", ()=>{
   applyTemplate({steps}, laneId, start,
     "Added "+steps.length+" steps to "+laneName(laneId));
 });
+
+/* --------------------------------------------------------- the papers */
+/* A reading list that lives with the board: links and DOIs in folders you
+ * name, optionally pinned to a track so the cell dialog can show what a
+ * given experiment is built on. Papers are not per-project — the same
+ * reading sits behind several of them. Nothing here stores a PDF; it
+ * stores where to find one.
+ * A folder is a document of its own so an empty one survives; everything
+ * else in the collection is a paper. */
+const DOI_RE = /10\.\d{4,9}\/[^\s"'<>&]+/i;
+let papFolder = "*";          /* "*" = everything, "" = unfiled */
+let papQuery = "";
+
+const paperItems = () => papers.filter(p => p.kind !== "folder");
+function paperFolders(){
+  const named = papers.filter(p => p.kind === "folder").map(p => p.name);
+  const used = paperItems().map(p => p.folder).filter(Boolean);
+  return [...new Set([...named, ...used])].sort((a,b)=>a.localeCompare(b));
+}
+/* Only ever hand an http(s) address to an href. */
+function safeUrl(u){
+  const s = String(u || "").trim();
+  return /^https?:\/\//i.test(s) ? s : "";
+}
+const paperUrl = p => safeUrl(p.url) || (p.doi ? "https://doi.org/" + p.doi : "");
+function paperMeta(p){
+  return [p.who, p.journal, p.year, p.doi].filter(Boolean).join(" · ");
+}
+
+function addPaper(raw){
+  const text = String(raw || "").trim();
+  if (!text) return;
+  const m = text.match(DOI_RE);
+  const doi = m ? m[0].replace(/[.,;)\]]+$/, "") : "";
+  const url = safeUrl(text) || (doi ? "https://doi.org/" + doi : "");
+  if (!url){ alertish("Paste a link or a DOI."); return; }
+  let title = doi || text.slice(0, 90);
+  if (!doi){
+    try {
+      const u = new URL(url);
+      title = u.hostname.replace(/^www\./, "") + u.pathname.slice(0, 44);
+    } catch(e){}
+  }
+  const id = uuid();
+  save("papers", id, {kind:"paper", title, url, doi, folder: papFolder === "*" ? "" : papFolder,
+    lane:"", note:"", read:false, added:Date.now()});
+  $("papAdd").value = "";
+  if (doi) lookUpPaper(id, doi);
+}
+
+/* Crossref will tell us what a DOI actually is. If we are offline, or the
+   DOI isn't registered there, the pasted line stays as the title. */
+async function lookUpPaper(id, doi){
+  try {
+    const r = await fetch("https://api.crossref.org/works/" + encodeURIComponent(doi));
+    if (!r.ok) return;
+    const w = (await r.json()).message || {};
+    /* Crossref titles arrive with markup and line breaks in them. */
+    const title = String((Array.isArray(w.title) ? w.title[0] : w.title) || "")
+      .replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+    if (!title) return;
+    const au = w.author || [];
+    const who = au.length
+      ? (au[0].family || au[0].name || "") + (au.length > 1 ? " et al." : "") : "";
+    const year = (((w.issued || {})["date-parts"] || [[]])[0] || [])[0] || "";
+    const jr = Array.isArray(w["container-title"]) ? w["container-title"][0] : "";
+    patch("papers", id, {title, who, year:String(year || ""), journal: jr || ""});
+  } catch(e){ /* nothing to say: the typed title stands */ }
+}
+
+function paintPapers(){
+  if (!$("papDlg")) return;
+  const items = paperItems();
+  const folders = paperFolders();
+  const unfiled = items.filter(p => !p.folder).length;
+
+  const bar = $("papFolders"); bar.textContent = "";
+  const chip = (label, key, n) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "p" + (papFolder === key ? " on" : "");
+    b.style.cssText = papFolder === key
+      ? "border-color:var(--accent);background:var(--accent-soft)" : "";
+    b.append(document.createTextNode(label));
+    const c = document.createElement("span"); c.textContent = n; b.append(c);
+    b.onclick = () => { papFolder = key; paintPapers(); };
+    bar.append(b);
+  };
+  chip("Everything", "*", items.length);
+  folders.forEach(f => chip(f, f, items.filter(p => p.folder === f).length));
+  if (unfiled) chip("Unfiled", "", unfiled);
+  $("papDelFolder").classList.toggle("hide", !(papFolder && papFolder !== "*"));
+
+  const q = papQuery.trim().toLowerCase();
+  let shown = items;
+  if (q){
+    shown = items.filter(p => [p.title, p.note, p.doi, p.folder, p.journal, p.who]
+      .filter(Boolean).join(" ").toLowerCase().includes(q));
+  } else if (papFolder !== "*"){
+    shown = items.filter(p => (p.folder || "") === papFolder);
+  }
+  shown = shown.slice().sort((a,b)=>(b.added||0)-(a.added||0));
+
+  const list = $("papList"); list.textContent = "";
+  if (!shown.length){
+    const s = document.createElement("span");
+    s.className = "none";
+    s.textContent = items.length
+      ? "Nothing here. Try another folder, or clear the search."
+      : "No papers yet — paste a DOI or a link above.";
+    list.append(s);
+    return;
+  }
+  shown.forEach(p => list.append(paperRow(p)));
+}
+
+function paperRow(p){
+  const row = document.createElement("div");
+  row.className = "pr" + (p.read ? " read" : "");
+
+  const dot = document.createElement("button");
+  dot.type = "button"; dot.className = "dot";
+  dot.title = p.read ? "Mark unread" : "Mark read";
+  dot.onclick = () => patch("papers", p.id, {read: !p.read});
+  row.append(dot);
+
+  const mid = document.createElement("div"); mid.className = "mid";
+  const a = document.createElement("a");
+  a.className = "tt";
+  a.textContent = p.title || p.doi || p.url;
+  const href = paperUrl(p);
+  if (href){ a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; }
+  mid.append(a);
+  const meta = paperMeta(p);
+  if (meta){
+    const m = document.createElement("span"); m.className = "meta";
+    m.textContent = meta; mid.append(m);
+  }
+  const nt = document.createElement("span");
+  nt.className = "nt";
+  nt.textContent = p.note || "Why you kept it…";
+  if (!p.note) nt.style.color = "var(--faint)";
+  nt.title = "Click to write a note";
+  nt.onclick = () => editPaperNote(nt, p);
+  mid.append(nt);
+  row.append(mid);
+
+  const side = document.createElement("div"); side.className = "side";
+
+  const fs = document.createElement("select");
+  fs.title = "Folder";
+  const opts = [["", "— no folder —"], ...paperFolders().map(f=>[f,f]), ["+", "New folder…"]];
+  opts.forEach(([v,l])=>{
+    const o = document.createElement("option");
+    o.value = v; o.textContent = l;
+    if (v === (p.folder || "")) o.selected = true;
+    fs.append(o);
+  });
+  fs.onchange = async () => {
+    if (fs.value === "+"){
+      const name = await askText("New folder", "What is it called?");
+      if (!name){ paintPapers(); return; }
+      save("papers", uuid(), {kind:"folder", name, created:Date.now()});
+      patch("papers", p.id, {folder:name});
+      return;
+    }
+    patch("papers", p.id, {folder: fs.value});
+  };
+  side.append(fs);
+
+  const ls = document.createElement("select");
+  ls.title = "Pin it to a track";
+  const lanesHere = lanes.filter(l => boardOf(l) === curBoard);
+  const lo = document.createElement("option");
+  lo.value = ""; lo.textContent = "— no track —"; ls.append(lo);
+  lanesHere.forEach(l => {
+    const o = document.createElement("option");
+    o.value = l.id; o.textContent = l.name;
+    if (l.id === p.lane) o.selected = true;
+    ls.append(o);
+  });
+  if (p.lane && !lanesHere.some(l => l.id === p.lane)){
+    const o = document.createElement("option");
+    o.value = p.lane; o.textContent = laneName(p.lane) || "another project";
+    o.selected = true; ls.append(o);
+  }
+  ls.onchange = () => patch("papers", p.id, {lane: ls.value});
+  side.append(ls);
+
+  const x = document.createElement("button");
+  x.type = "button"; x.className = "x"; x.textContent = "✕";
+  x.title = "Remove this paper";
+  x.onclick = () => {
+    const snap = {kind:"paper", title:p.title, url:p.url, doi:p.doi, folder:p.folder,
+      lane:p.lane, note:p.note, read:p.read, added:p.added, who:p.who,
+      year:p.year, journal:p.journal};
+    remove("papers", p.id);
+    toast("Removed “" + String(p.title || "").slice(0, 40) + "”", "Undo",
+          () => save("papers", p.id, snap));
+  };
+  side.append(x);
+
+  row.append(side);
+  return row;
+}
+
+function editPaperNote(node, p){
+  const inp = document.createElement("input");
+  inp.value = p.note || "";
+  inp.placeholder = "Why you kept it…";
+  inp.style.cssText = "width:100%;padding:4px 7px;font-size:12px;border:1px solid "
+    + "var(--accent);border-radius:7px;background:var(--sunk);color:var(--ink)";
+  node.replaceWith(inp);
+  inp.focus();
+  let done = false;
+  const finish = (keep) => {
+    if (done) return;
+    done = true;
+    if (keep) patch("papers", p.id, {note: inp.value.trim()});
+    else paintPapers();
+  };
+  inp.onblur = () => finish(true);
+  inp.onkeydown = e => {
+    if (e.key === "Enter"){ e.preventDefault(); inp.blur(); }
+    if (e.key === "Escape"){ e.preventDefault(); finish(false); }
+  };
+}
+
+/* The papers pinned to this track, offered from any cell on it. */
+function paintCellPapers(){
+  const wrap = $("cellPapWrap"), bar = $("cellPapers");
+  if (!wrap || !cellCtx) return;
+  const mine = paperItems().filter(p => p.lane && p.lane === cellCtx.lane.id);
+  wrap.classList.toggle("hide", !mine.length);
+  bar.textContent = "";
+  mine.slice().sort((a,b)=>String(a.title).localeCompare(String(b.title)))
+    .forEach(p => {
+      const href = paperUrl(p);
+      const el = document.createElement(href ? "a" : "span");
+      el.className = "p";
+      if (href){ el.href = href; el.target = "_blank"; el.rel = "noopener noreferrer"; }
+      el.textContent = String(p.title || p.doi || "").slice(0, 46);
+      el.title = [p.title, paperMeta(p), p.note].filter(Boolean).join("\n");
+      bar.append(el);
+    });
+}
+
+$("papBtn").onclick = () => {
+  papQuery = ""; $("papSearch").value = "";
+  paintPapers();
+  $("papDlg").showModal();
+  setTimeout(()=>$("papAdd").focus(), 40);
+};
+$("papAddBtn").onclick = () => addPaper($("papAdd").value);
+$("papAdd").addEventListener("keydown", e => {
+  if (e.key === "Enter"){ e.preventDefault(); addPaper($("papAdd").value); }
+});
+$("papSearch").addEventListener("input", () => {
+  papQuery = $("papSearch").value; paintPapers();
+});
+$("papNewFolder").onclick = async () => {
+  const name = await askText("New folder", "What is it called?");
+  if (!name) return;
+  if (paperFolders().includes(name)){ papFolder = name; paintPapers(); return; }
+  save("papers", uuid(), {kind:"folder", name, created:Date.now()});
+  papFolder = name;
+};
+$("papDelFolder").onclick = async () => {
+  const f = papFolder;
+  if (!f || f === "*") return;
+  const inside = paperItems().filter(p => p.folder === f);
+  const ok = await ask("Delete the folder “" + f + "”?",
+    inside.length
+      ? inside.length + (inside.length === 1 ? " paper goes back to Unfiled."
+                                             : " papers go back to Unfiled.")
+      : "It is empty.", "Delete folder");
+  if (!ok) return;
+  papers.filter(p => p.kind === "folder" && p.name === f)
+    .forEach(p => remove("papers", p.id));
+  inside.forEach(p => patch("papers", p.id, {folder: ""}));
+  papFolder = "*";
+  toast("Folder deleted", "Undo", () => {
+    save("papers", uuid(), {kind:"folder", name:f, created:Date.now()});
+    inside.forEach(p => patch("papers", p.id, {folder:f}));
+  });
+};
 
 /* -------------------------------------------------------------- chrome */
 /* The quick box used to be hard-wired to today, which left no way at all to
