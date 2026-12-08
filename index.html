@@ -439,7 +439,9 @@
     transform:translateY(22px) scale(.94)}
   .crit.shy .crit-say{text-align:left;border-radius:9px 9px 9px 2px}
   .crit.shy .crit-who{text-align:left}
-  .crit-host.peek .crit.shy{opacity:1;transform:none;
+  /* NB: not .peek — that class is the hover preview, and it is position:fixed.
+     A form wearing it collapses the dialog around it. */
+  .crit-host.greets .crit.shy{opacity:1;transform:none;
     transition-delay:.55s,.55s}
   .crit.shy svg{transform:scaleX(-1)}      /* facing back into the window */
   .crit.sp-shy svg{filter:hue-rotate(-74deg) saturate(.78)}
@@ -2380,7 +2382,7 @@ function openCell(lane, date){
   paintCellPapers();
   critSay("cell");
   const form = $("cellForm");
-  if (form) form.classList.add("peek");
+  if (form) form.classList.add("greets");
   $("cellDlg").showModal();
   setTimeout(()=>$("cellText").focus(), 40);
 }
@@ -2418,7 +2420,7 @@ function paintCellProtocols(){
 /* It only comes out once per opening, so the class goes off on the way out. */
 $("cellDlg").addEventListener("close", ()=>{
   const form = $("cellForm");
-  if (form) form.classList.remove("peek");
+  if (form) form.classList.remove("greets");
 });
 
 $("cellDlg").addEventListener("close", ()=>{
