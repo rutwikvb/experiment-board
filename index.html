@@ -1026,10 +1026,11 @@
 <!-- links to papers, kept in folders; no files, just where to find them -->
 <dialog id="papDlg"><form method="dialog" class="dlg">
   <h2>Papers</h2>
-  <div class="sub">Paste a DOI or a link and it lands in the folder you have open.
-    A DOI fills in its own title from Crossref. Papers are shared across projects.</div>
+  <div class="sub">Paste a link, a DOI or a PMID and it lands in the folder you
+    have open. A DOI or a PubMed link fills in its own title, authors and journal.
+    Papers are shared across projects.</div>
   <div class="papbar" style="margin-top:10px">
-    <input id="papAdd" placeholder="Paste a DOI, bioRxiv or journal link…">
+    <input id="papAdd" placeholder="Paste a DOI, PMID, PubMed or journal link…">
     <button class="btn sm pri" id="papAddBtn" type="button">Add</button>
   </div>
   <div class="field">
@@ -4138,6 +4139,9 @@ $("tplDlg").addEventListener("close", ()=>{
  * A folder is a document of its own so an empty one survives; everything
  * else in the collection is a paper. */
 const DOI_RE = /10\.\d{4,9}\/[^\s"'<>&]+/i;
+/* A PubMed link carries no DOI, so the PMID is what we have to go on. */
+const PMID_RE = /(?:pubmed\.ncbi\.nlm\.nih\.gov\/|pmid[:\s]*)(\d{6,9})/i;
+const lookedUp = new Set();
 let papFolder = "*";          /* "*" = everything, "" = unfiled */
 let papQuery = "";
 
@@ -4162,7 +4166,10 @@ function addPaper(raw){
   if (!text) return;
   const m = text.match(DOI_RE);
   const doi = m ? m[0].replace(/[.,;)\]]+$/, "") : "";
-  const url = safeUrl(text) || (doi ? "https://doi.org/" + doi : "");
+  const pm = text.match(PMID_RE);
+  const pmid = pm ? pm[1] : (/^\d{6,9}$/.test(text) ? text : "");
+  const url = safeUrl(text) || (doi ? "https://doi.org/" + doi
+    : pmid ? "https://pubmed.ncbi.nlm.nih.gov/" + pmid + "/" : "");
   if (!url){ alertish("Paste a link or a DOI."); return; }
   let title = doi || text.slice(0, 90);
   if (!doi){
@@ -4172,10 +4179,55 @@ function addPaper(raw){
     } catch(e){}
   }
   const id = uuid();
-  save("papers", id, {kind:"paper", title, url, doi, folder: papFolder === "*" ? "" : papFolder,
+  save("papers", id, {kind:"paper", title, url, doi, pmid,
+    folder: papFolder === "*" ? "" : papFolder,
     lane:"", note:"", read:false, added:Date.now()});
   $("papAdd").value = "";
+  lookUpTitle(id, doi, pmid);
+}
+
+/* Ask whichever service can answer for this one: Crossref for a DOI,
+   PubMed's own summary endpoint for a PMID (which hands back the DOI too).
+   Either may be offline, blocked or simply not have it — then the pasted
+   line stays as the title, and nothing is said about it. */
+function lookUpTitle(id, doi, pmid){
   if (doi) lookUpPaper(id, doi);
+  else if (pmid) lookUpPmid(id, pmid);
+}
+
+function tidyTitle(t){
+  return String(t || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ")
+    .replace(/\.$/, "").trim();
+}
+
+async function lookUpPmid(id, pmid){
+  try {
+    const r = await fetch("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
+      + "esummary.fcgi?db=pubmed&retmode=json&id=" + encodeURIComponent(pmid));
+    if (!r.ok) return;
+    const d = ((await r.json()).result || {})[pmid];
+    const title = tidyTitle(d && d.title);
+    if (!title) return;
+    const au = (d.authors || [])[0];
+    const who = au ? String(au.name || "") + ((d.authors || []).length > 1 ? " et al." : "") : "";
+    const year = (String(d.pubdate || "").match(/\d{4}/) || [""])[0];
+    const doi = (d.articleids || []).filter(x => x.idtype === "doi").map(x => x.value)[0];
+    const fields = {title, who, year, journal: d.source || ""};
+    if (doi) fields.doi = doi;
+    patch("papers", id, fields);
+  } catch(e){ /* nothing to say */ }
+}
+
+/* Anything added before the lookup existed — or while the network was down —
+   gets one more try each time the library is opened. */
+function fillMissingTitles(){
+  paperItems().forEach(p => {
+    if (p.who || lookedUp.has(p.id)) return;
+    const pmid = p.pmid || (String(p.url || "").match(PMID_RE) || [])[1] || "";
+    if (!p.doi && !pmid) return;
+    lookedUp.add(p.id);
+    lookUpTitle(p.id, p.doi, pmid);
+  });
 }
 
 /* Crossref will tell us what a DOI actually is. If we are offline, or the
@@ -4186,8 +4238,7 @@ async function lookUpPaper(id, doi){
     if (!r.ok) return;
     const w = (await r.json()).message || {};
     /* Crossref titles arrive with markup and line breaks in them. */
-    const title = String((Array.isArray(w.title) ? w.title[0] : w.title) || "")
-      .replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+    const title = tidyTitle(Array.isArray(w.title) ? w.title[0] : w.title);
     if (!title) return;
     const au = w.author || [];
     const who = au.length
@@ -4200,6 +4251,7 @@ async function lookUpPaper(id, doi){
 
 function paintPapers(){
   if (!$("papDlg")) return;
+  fillMissingTitles();
   const items = paperItems();
   const folders = paperFolders();
   const unfiled = items.filter(p => !p.folder).length;
