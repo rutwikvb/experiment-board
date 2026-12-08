@@ -3369,6 +3369,41 @@ $("carryAll").onclick = async () => {
     () => Promise.all(moved.map(m=>patch("entries", m.id, {date:m.was, updated:Date.now()}))));
 };
 $("addLane").onclick = () => openLane(null);
+/* The board is a window onto a calendar with no end: three weeks wide,
+   moved by "earlier" and "later". A trackpad expects to just keep going,
+   so when a sideways swipe runs out of room the window itself slides and
+   the scroll position is put back by the same number of days. Nothing
+   jumps; the days simply keep coming. Shift and a plain wheel count as
+   sideways too, for a mouse with one wheel. */
+function cellWidth(){
+  const hd = $("grid").querySelector(".hd");
+  return hd ? hd.getBoundingClientRect().width : 40;
+}
+function slideDays(k){
+  const sc = $("scroll");
+  const keep = sc.scrollLeft - k * cellWidth();
+  anchor = addDays(anchor, k);
+  hidePeek();
+  paint();
+  sc.scrollLeft = Math.max(0, keep);
+}
+let slidAt = 0;
+$("scroll").addEventListener("wheel", ev => {
+  if (lrag || dragging) return;
+  const sideways = ev.shiftKey && !ev.deltaX ? ev.deltaY : ev.deltaX;
+  if (!sideways) return;
+  if (!ev.shiftKey && Math.abs(sideways) <= Math.abs(ev.deltaY)) return;
+  const sc = ev.currentTarget;
+  const room = sc.scrollWidth - sc.clientWidth;
+  const atStart = sc.scrollLeft <= 0, atEnd = sc.scrollLeft >= room - 1;
+  if (!(sideways < 0 ? atStart : atEnd)) return;   // still room to scroll
+  ev.preventDefault();
+  const now = Date.now();
+  if (now - slidAt < 90) return;                   // one step per flick, not per event
+  slidAt = now;
+  slideDays(sideways < 0 ? -3 : 3);
+}, {passive:false});
+
 $("prev").onclick = () => { anchor = addDays(anchor, -7); paint(); };
 $("next").onclick = () => { anchor = addDays(anchor, 7); paint(); };
 $("today").onclick = () => { anchor = addDays(todayIso(), -(span-7)); paint(); };
