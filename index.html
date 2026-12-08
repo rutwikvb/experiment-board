@@ -311,6 +311,10 @@
     opacity:0;transform:translateY(13px) scale(.92);transform-origin:90% 100%;
     transition:opacity .18s ease,transform .26s cubic-bezier(.2,1.5,.4,1)}
   .crit-host:hover .crit{opacity:1;transform:none}
+  /* The idle count is a narrow tile, and an absolute child is measured
+     against it — so let this one be as wide as it needs and hang off the
+     side rather than wrapping its line into a column. */
+  #statIdle .crit{width:max-content;max-width:268px}
   .crit-say{max-width:168px;font-size:10.5px;line-height:1.3;text-align:right;
     color:var(--ink);background:var(--panel);border:1px solid var(--line);
     border-radius:9px 9px 2px 9px;padding:4px 7px;margin-bottom:11px;
@@ -417,7 +421,7 @@
   @keyframes critBlinkThin{0%,95%,100%{stroke-width:1.4}97.5%{stroke-width:11}}
   .crit.sp-work svg{filter:hue-rotate(-132deg) saturate(1.1)}
   /* Not hunting, just watching: jaw shut, eyes narrowed, one tooth still
-     showing. This is the cameo it makes while the board is behaving. */
+     showing. This is how it waits while the board is behaving. */
   .cw-tooth{display:none}
   .crit.lurk .cw-tooth{display:block;fill:#fff8ee;stroke:var(--crit-line);
     stroke-width:.6}
@@ -1851,13 +1855,17 @@ function paintStats(){
   $("stats").innerHTML =
       stat(mine.length, "parallel tracks")
     + stat(st.filter(s=>s.status==="active").length, "touched in "+WARM+" days")
-    + stat(st.filter(s=>s.status==="stalled").length, "idle "+STALE+"+ days", true)
+    + stat(st.filter(s=>s.status==="stalled").length, "idle "+STALE+"+ days",
+           true, "statIdle")
     + stat(today, "entries today")
     + stat(open, "still unticked", open>0);
+  critRehome("idle", $("statIdle"));
+  critSet("idle", st.filter(s=>s.status==="stalled").length);
 }
-function stat(n, label, alert){
+function stat(n, label, alert, id){
   const d = document.createElement("div");
   d.className = "stat"+(alert?" alert":"");
+  if (id) d.id = id;
   const b = document.createElement("b"); b.textContent = n;
   const s = document.createElement("span"); s.textContent = label;
   d.append(b,s); return d.outerHTML;
@@ -2920,6 +2928,25 @@ const CRITS = {
        "Some of these predate the project.",
        "Move them or let them go. I'm begging."]
     ]},
+  /* The predator lives on the idle count itself, which is always there to
+     hover whether or not anything has gone quiet. Up to three forgotten
+     tracks it is only watching; past that it stops pretending. */
+  idle: {box:"statIdle", sp:"sp-pred", who:"Pristionchus pacificus",
+    pick: n => n > 3 ? 1 : 0,
+    face: b => b ? "pred" : "lurk",
+    lines: [
+      ["Just passing. Don't mind me.",
+       "I know exactly how long it's been.",
+       "I'm not hungry. Yet.",
+       "I know which tracks you've forgotten.",
+       "One more and this gets interesting.",
+       "Carry on. I'll wait."],
+      ["Four asleep and nobody watching. That's a buffet.",
+       "You stopped looking after these. I didn't.",
+       "I eat Caenorhabditis. Your tracks are next.",
+       "Nobody would miss them. You would, later.",
+       "Log something. I'm not asking."]
+    ]},
   /* the sleepy one, who lives with the tracks nobody has touched */
   stalled: {box:"stalledBox", sp:"sp-quiet", who:"C. japonica",
     pick: n => n<=1?0 : n===2?1 : 2,
@@ -2929,47 +2956,26 @@ const CRITS = {
        "One track's gone quiet. Not naming names."],
       ["Two tracks are napping.",
        "They're not dead. They're resting."],
-      []   /* past two, the quiet one is eaten — see alt, below */
-    ],
-    /* And once in a while, with nothing yet to eat, it looks in anyway
-       just so you know it is paying attention. */
-    cameo: {chance:0.25, sp:"sp-pred", face:"lurk",
-      who:"Pristionchus pacificus",
-      lines: [
-        "Just passing. Don't mind me.",
-        "I know which tracks you've forgotten.",
-        "I'm not hungry. Yet.",
-        "Carry on. I'll wait.",
-        "I'm always somewhere on this board."
-      ]},
-    /* Three tracks left to go quiet and the predator turns up. It is the
-       one nematode in here that eats the other four, which it would like
-       you to keep in mind. */
-    alt: {at: b => b === 2, sp:"sp-pred", face:"pred",
-      who:"Pristionchus pacificus",
-      lines: [
-        "Lovely quiet tracks you've got. Be a shame if something ate them.",
-        "I eat Caenorhabditis. Your tracks are next.",
-        "Three tracks asleep. I only need the one mouth.",
-        "Nobody is watching these. Nobody would miss them.",
-        "I'm not the nice worm. Log something."
-      ]}}
+      ["Half this list is asleep.",
+       "I'd wake them, but I'd have to get up.",
+       "Something is watching these. Not me."]
+    ]}
 };
 const critN = {};
-/* Who is in the box right now: the usual resident, the one the top band
- * hands over to, or — on a roll of the dice taken when you arrive — a
- * passing cameo. */
-const critRoll = {};
+/* The stat tiles are redrawn wholesale on every paint, which takes the worm
+   standing in one with them. Hold the elements here rather than looking them
+   up, so a redrawn tile can simply be handed the same worm back. */
+const critEl = {};
+/* Who is here: whoever the view hands the place over to, otherwise the
+ * resident wearing the face its count has earned. */
 function critWho(k){
   const d = CRITS[k], b = d.pick(critN[k]||0);
   const v = d.view && d.view();
   if (v) return v;
-  if (d.alt && d.alt.at(b)) return d.alt;
-  if (d.cameo && critRoll[k]) return d.cameo;
   return {sp:d.sp, face:d.face(b), who:d.who, lines:d.lines[b]};
 }
 function critSay(k){
-  const c = $("crit-"+k); if (!c) return;
+  const c = critEl[k]; if (!c) return;
   const p = critWho(k);
   c.className = "crit " + p.sp + (p.face ? " " + p.face : "")
     + (CRITS[k].low ? " low" : "");
@@ -2990,22 +2996,34 @@ function critSet(k, n){
     + (sleepOnly() ? "|sleep" + Math.min(sleepN(), 3) : "")
     + (closedOnly() ? "|closed" : "");
   critN[k] = n;
-  const c = $("crit-"+k); if (!c) return;
+  const c = critEl[k]; if (!c) return;
   if (critBandWas[k] !== b){
     critBandWas[k] = b;
-    critRoll[k] = false;      /* a changed count ends any cameo */
   } else if (c.querySelector(".crit-line").textContent) return;
   critSay(k);
 }
+function critRehome(k, host){
+  const c = critEl[k];
+  if (!c || !host) return;
+  host.classList.add("crit-host");
+  host.append(c);
+  if (!host.dataset.critWired){
+    host.dataset.critWired = "1";
+    host.addEventListener("mouseenter", () => critSay(k));
+  }
+}
+
 for (const k in CRITS){
   const host = $(CRITS[k].box);
-  if (!host) continue;
-  host.classList.add("crit-host");
   const c = document.createElement("div");
   c.className = "crit " + CRITS[k].sp + (CRITS[k].low ? " low" : "");
   c.id = "crit-" + k;
   c.setAttribute("aria-hidden", "true");
   c.innerHTML = CRIT_SVG;
+  critEl[k] = c;
+  document.body.append(c);
+  if (!host) continue;          /* a tile that doesn't exist yet: see critRehome */
+  host.classList.add("crit-host");
   host.append(c);
   if (CRITS[k].fung){
     const f = document.createElement("div");
@@ -3015,11 +3033,7 @@ for (const k in CRITS){
     f.innerHTML = FUNG_SVG;
     host.append(f);
   }
-  host.addEventListener("mouseenter", () => {
-    const cm = CRITS[k].cameo;
-    if (cm) critRoll[k] = Math.random() < cm.chance;
-    critSay(k);
-  });
+  host.addEventListener("mouseenter", () => critSay(k));
 }
 
 function editSupply(node, s){
