@@ -382,6 +382,33 @@
   .crit.proud .cw-tail{animation-duration:.55s}
   @keyframes critBlinkThin{0%,95%,100%{stroke-width:1.4}97.5%{stroke-width:11}}
   .crit.sp-work svg{filter:hue-rotate(-132deg) saturate(1.1)}
+  /* Not hunting, just watching: jaw shut, eyes narrowed, one tooth still
+     showing. This is the cameo it makes while the board is behaving. */
+  .cw-tooth{display:none}
+  .crit.lurk .cw-tooth{display:block;fill:#fff8ee;stroke:var(--crit-line);
+    stroke-width:.6}
+  .crit.lurk .cw-lid{stroke-width:5.8;animation:none}
+  .crit.lurk .cw-brow.l{transform:translateY(1px) rotate(16deg)}
+  .crit.lurk .cw-brow.r{transform:translateY(1px) rotate(-16deg)}
+  .crit.lurk .cw-tail{animation-duration:3.6s}
+  .crit.lurk .crit-say{border-color:var(--stale)}
+  /* One expression per band, so the face always matches the line.
+     With no class at all a worm wears the dry one — half-lidded, one brow
+     up — which is the right face for most mild grumbling. */
+  .crit.glad .cw-lid{animation:critBlinkThin 5.2s infinite}
+  .crit.glad .cw-brow.l{transform:translateY(-2px) rotate(4deg)}
+  .crit.glad .cw-brow.r{transform:translateY(-2px) rotate(-4deg)}
+  .crit.glad .cw-mouth{display:none}
+  .crit.glad .cw-grin{display:block}
+  /* Side-eye: says nothing, looks away, means plenty. */
+  .crit.side .cw-pupil{transform:translateX(-1.7px)}
+  .crit.side .cw-lid{stroke-width:5;animation:none}
+  .crit.side .cw-brow.r{transform:translateY(-3.5px) rotate(-7deg)}
+  .crit.side .cw-brow.l{transform:rotate(3deg)}
+  /* Not angry yet, just thoroughly unimpressed. */
+  .crit.glare .cw-lid{stroke-width:5.2;animation:none}
+  .crit.glare .cw-brow.l{transform:translateY(1px) rotate(13deg)}
+  .crit.glare .cw-brow.r{transform:translateY(1px) rotate(-13deg)}
   .crit-who{display:block;font-style:italic;font-weight:600;font-size:9px;
     color:var(--faint);letter-spacing:.01em;margin-bottom:1px}
   /* Pristionchus has a mouth the others don't: a wide jaw and two teeth.
@@ -2611,6 +2638,7 @@ const CRIT_SVG = '<div class="crit-say">'
   + '<path class="cw-jaw" d="M45.2 21 q6.8 8.4 13.6 0 z"/>'
   + '<path class="cw-fang" d="M47.6 21.6 l1.9 3.9 l1.9 -3.9 z"/>'
   + '<path class="cw-fang" d="M52.6 21.6 l1.9 4.3 l1.9 -4.3 z"/>'
+  + '<path class="cw-tooth" d="M53.2 24.3 l1.5 3.3 l1.5 -3.3 z"/>'
   + '<ellipse class="cw-oh" cx="52" cy="24" rx="2.5" ry="3.1"/>'
   + '<path class="cw-drop" d="M64.6 10.6 q2.7 3.6 0 4.9 q-2.7 -1.3 0 -4.9"/>'
   + '<text class="cw-zzz" x="60" y="5">zzz</text>'
@@ -2621,7 +2649,7 @@ const CRITS = {
      bottom of the board, and unlike the rest of them it is on your side. */
   board: {box:"boardPane", sp:"sp-work", who:"C. brenneri", low:true,
     pick: n => n===0?0 : n<=3?1 : n<=7?2 : 3,
-    face: b => b===3?"proud" : "keen",
+    face: b => ["keen","keen","glad","proud"][b],
     lines: [
       ["Right. Where do we start?",
        "Nothing logged yet. Let's fix that.",
@@ -2639,7 +2667,7 @@ const CRITS = {
   /* the one who minds the ordering list */
   sup: {box:"supBox", sp:"sp-sort", who:"C. briggsae",
     pick: n => n===0?0 : n<=2?1 : n<=5?2 : n<=9?3 : 4,
-    face: b => b===0?"ok" : b===4?"cross" : "",
+    face: b => ["ok","glad","side","glare","cross"][b],
     lines: [
       ["Nothing to sort. I don't trust this.",
        "Empty. Who are you and what have you done with this list?",
@@ -2660,7 +2688,7 @@ const CRITS = {
   /* the one who reads today's list over your shoulder */
   today: {box:"todayBox", sp:"sp-today", who:"C. elegans",
     pick: n => n===0?0 : n<=3?1 : n<=7?2 : 3,
-    face: b => b===0?"ok" : b===3?"wow" : "",
+    face: b => ["ok","glad","side","wow"][b],
     lines: [
       ["A blank day. Bold.",
        "Nothing today. Holiday, or denial?",
@@ -2678,7 +2706,7 @@ const CRITS = {
   /* the one who keeps count of what you left behind */
   carry: {box:"carryBox", sp:"sp-carry", who:"C. remanei",
     pick: n => n===0?0 : n<=3?1 : n<=8?2 : 3,
-    face: b => b===3?"cross" : "",
+    face: b => ["ok","","glare","cross"][b],
     lines: [
       ["Nothing left behind. I'm as surprised as you."],
       ["Yesterday called.",
@@ -2702,6 +2730,17 @@ const CRITS = {
        "They're not dead. They're resting."],
       []   /* past two, the quiet one is eaten — see alt, below */
     ],
+    /* And once in a while, with nothing yet to eat, it looks in anyway
+       just so you know it is paying attention. */
+    cameo: {chance:0.25, sp:"sp-pred", face:"lurk",
+      who:"Pristionchus pacificus",
+      lines: [
+        "Just passing. Don't mind me.",
+        "I know which tracks you've forgotten.",
+        "I'm not hungry. Yet.",
+        "Carry on. I'll wait.",
+        "I'm always somewhere on this board."
+      ]},
     /* Three tracks left to go quiet and the predator turns up. It is the
        one nematode in here that eats the other four, which it would like
        you to keep in mind. */
@@ -2716,30 +2755,35 @@ const CRITS = {
       ]}}
 };
 const critN = {};
-function critAlt(k, b){
-  const a = CRITS[k].alt;
-  return (a && a.at(b)) ? a : null;
+/* Who is in the box right now: the usual resident, the one the top band
+ * hands over to, or — on a roll of the dice taken when you arrive — a
+ * passing cameo. */
+const critRoll = {};
+function critWho(k){
+  const d = CRITS[k], b = d.pick(critN[k]||0);
+  if (d.alt && d.alt.at(b)) return d.alt;
+  if (d.cameo && critRoll[k]) return d.cameo;
+  return {sp:d.sp, face:d.face(b), who:d.who, lines:d.lines[b]};
 }
 function critSay(k){
   const c = $("crit-"+k); if (!c) return;
-  const d = CRITS[k], b = d.pick(critN[k]||0), a = critAlt(k, b);
-  const pool = a ? a.lines : d.lines[b];
-  c.querySelector(".crit-who").textContent = a ? a.who : d.who;
+  const p = critWho(k);
+  c.className = "crit " + p.sp + (p.face ? " " + p.face : "")
+    + (CRITS[k].low ? " low" : "");
+  c.querySelector(".crit-who").textContent = p.who;
   c.querySelector(".crit-line").textContent =
-    pool[Math.floor(Math.random()*pool.length)];
+    p.lines[Math.floor(Math.random()*p.lines.length)];
 }
 const critBandWas = {};
 function critSet(k, n){
-  const d = CRITS[k], b = d.pick(n);
+  const b = CRITS[k].pick(n);
   critN[k] = n;
   const c = $("crit-"+k); if (!c) return;
-  const a = critAlt(k, b), f = a ? a.face : d.face(b);
-  c.className = "crit " + (a ? a.sp : d.sp) + (f ? " " + f : "")
-    + (d.low ? " low" : "");
-  if (critBandWas[k] !== b || !c.querySelector(".crit-line").textContent){
+  if (critBandWas[k] !== b){
     critBandWas[k] = b;
-    critSay(k);
-  }
+    critRoll[k] = false;      /* a changed count ends any cameo */
+  } else if (c.querySelector(".crit-line").textContent) return;
+  critSay(k);
 }
 for (const k in CRITS){
   const host = $(CRITS[k].box);
@@ -2751,7 +2795,11 @@ for (const k in CRITS){
   c.setAttribute("aria-hidden", "true");
   c.innerHTML = CRIT_SVG;
   host.append(c);
-  host.addEventListener("mouseenter", () => critSay(k));
+  host.addEventListener("mouseenter", () => {
+    const cm = CRITS[k].cameo;
+    if (cm) critRoll[k] = Math.random() < cm.chance;
+    critSay(k);
+  });
 }
 
 function editSupply(node, s){
