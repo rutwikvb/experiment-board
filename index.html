@@ -51,6 +51,13 @@
   .btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
   .btn.pri:hover{color:#fff;filter:brightness(1.08)}
   .btn.sm{padding:3px 8px;font-size:12px;border-radius:7px}
+  /* The header carries two things you reach for while working, the state of
+     your data file, and a ⋯ for everything else. */
+  .btn .fdot{display:inline-block;width:7px;height:7px;border-radius:50%;
+    background:var(--go);margin-right:6px}
+  .btn .fdot.wait{background:var(--stale)}
+  .btn.loud{border-color:var(--accent);color:var(--accent)}
+  #moreBtn{padding:6px 10px;letter-spacing:1px;line-height:1}
 
   header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
   h1{font-size:20px;margin:0;letter-spacing:-.01em}
@@ -651,13 +658,17 @@
     <span class="spacer"></span>
     <button class="btn" id="tplBtn">Protocols</button>
     <button class="btn" id="papBtn">Papers</button>
-    <button class="btn" id="recBtn">Full record</button>
-    <button class="btn" id="exportBtn">Copy as TSV</button>
     <button class="btn" id="fileBtn">Save to a file…</button>
-    <button class="btn" id="backupBtn">Back up</button>
-    <button class="btn" id="restoreBtn">Restore</button>
-    <input type="file" id="restoreFile" accept="application/json,.json" class="hide">
-    <button class="btn" id="themeBtn">Dark / light</button>
+    <button class="btn" id="moreBtn" title="Everything else">···</button>
+    <!-- still here, still wired up, just reached through the ⋯ menu now -->
+    <span class="hide">
+      <button class="btn" id="recBtn">Full record</button>
+      <button class="btn" id="exportBtn">Copy as TSV</button>
+      <button class="btn" id="backupBtn">Back up</button>
+      <button class="btn" id="restoreBtn">Restore</button>
+      <input type="file" id="restoreFile" accept="application/json,.json">
+      <button class="btn" id="themeBtn">Dark / light</button>
+    </span>
   </header>
 
   <div id="gate" class="box msg">
@@ -1336,15 +1347,27 @@ function paintFileState(){
     return;
   }
   if (needsPermission){
-    b.textContent = "Reconnect " + fileName;
+    b.classList.add("loud");
+    b.textContent = "";
+    const i = document.createElement("i"); i.className = "fdot wait";
+    b.append(i, document.createTextNode("Reconnect " + fileName));
     b.title = "Click to let this page write to your data file again";
     b.onclick = reconnectFile;
     return;
   }
-  b.textContent = fileHandle ? "Saving to " + fileName : "Save to a file…";
-  b.title = fileHandle
-    ? "Every change is written to this file. Click to choose a different one."
-    : "Choose a .json file on your computer; the board writes to it as you work.";
+  /* Connected, it should be quiet: a green dot and the file's name. Not
+     connected, it is the one thing in the header worth noticing, because
+     that is the state that can cost you work. */
+  b.classList.toggle("loud", !fileHandle);
+  b.textContent = "";
+  if (fileHandle){
+    const i = document.createElement("i"); i.className = "fdot";
+    b.append(i, document.createTextNode(fileName));
+    b.title = "Every change is written to this file. Click to choose a different one.";
+  } else {
+    b.textContent = "Save to a file…";
+    b.title = "Choose a .json file on your computer; the board writes to it as you work.";
+  }
   b.onclick = chooseFile;
 }
 
@@ -4584,6 +4607,35 @@ try{
   const s = localStorage.getItem("board-theme");
   if (s) document.documentElement.setAttribute("data-theme", s);
 }catch(e){}
+
+/* Everything that isn't daily work lives behind the ⋯ at the end of the
+ * header. The buttons themselves are still in the page, hidden, so each row
+ * here is one click passed straight on to the real thing. */
+function openMoreMenu(node){
+  closePop();
+  pop = document.createElement("div");
+  pop.className = "pop";
+  const h = document.createElement("div");
+  h.className = "ph"; h.textContent = "Everything else";
+  pop.append(h);
+  const row = (label, id) => {
+    const target = $(id);
+    if (!target) return;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.onclick = () => { closePop(); target.click(); };
+    pop.append(b);
+  };
+  row("Full record…", "recBtn");
+  row("Copy as TSV", "exportBtn");
+  row("Back up to a file", "backupBtn");
+  row("Restore from a backup…", "restoreBtn");
+  row("Dark / light", "themeBtn");
+  popHost().append(pop);
+  placePop(node);
+}
+$("moreBtn").onclick = ev => { ev.stopPropagation(); openMoreMenu($("moreBtn")); };
 
 $("span").textContent = "experiments × days, saved as you type";
 boot();
