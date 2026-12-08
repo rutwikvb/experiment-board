@@ -354,6 +354,34 @@
   .crit.wow .cw-brow.l{transform:translateY(-3px) rotate(10deg)}
   .crit.wow .cw-brow.r{transform:translateY(-3px) rotate(-10deg)}
   .crit.wow .cw-tail{animation-duration:.42s}
+  /* Nobody has touched these tracks in days, and something has noticed.
+     While the quiet worm sleeps, a little mould takes the corner of the
+     box for itself. It only shows up in the sleeping view: once the
+     predator turns up, it has bigger problems. */
+  .fung{position:absolute;left:5px;bottom:-11px;z-index:6;pointer-events:none;
+    display:flex;align-items:flex-end;gap:4px;opacity:0;
+    transform:translateY(9px) scale(.88);transform-origin:10% 100%;
+    transition:opacity .2s ease,transform .3s cubic-bezier(.2,1.5,.4,1)}
+  .crit-host:hover .fung.on{opacity:1;transform:none;transition-delay:.45s}
+  .fung-say{max-width:146px;font-size:10px;line-height:1.3;
+    color:var(--ink);background:var(--panel);border:1px solid var(--line);
+    border-radius:9px 9px 9px 2px;padding:3px 6px;margin-bottom:9px;
+    box-shadow:0 2px 8px rgba(0,0,0,.09)}
+  .fung-who{display:block;font-style:italic;font-weight:600;font-size:8.5px;
+    color:var(--faint);letter-spacing:.01em;margin-bottom:1px}
+  .fung svg{display:block;overflow:visible}
+  .fg-cap{fill:#8ca85e;stroke:var(--crit-line);stroke-width:.9;
+    stroke-linejoin:round}
+  .fg-stalk{fill:none;stroke:#cfbd96;stroke-width:3;stroke-linecap:round}
+  .fg-stalk.s{stroke-width:2.4}
+  .fg-spot{fill:var(--crit-line);opacity:.45}
+  .fg-spore{fill:#8ca85e;animation:fungSpore 3.4s ease-in-out infinite}
+  .fg-spore.b{animation-duration:4.4s;animation-delay:.9s}
+  .fg-body{transform-box:fill-box;transform-origin:50% 100%;
+    animation:fungGrow 4.6s ease-in-out infinite}
+  @keyframes fungGrow{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.07)}}
+  @keyframes fungSpore{0%{opacity:0;transform:translate(0,0)}
+    25%{opacity:.65}100%{opacity:0;transform:translate(3.5px,-10px)}}
   .crit.sleepy .cw-white,.crit.sleepy .cw-pupil,.crit.sleepy .cw-lid{display:none}
   .crit.sleepy .cw-shut,.crit.sleepy .cw-zzz{display:block}
   .crit.sleepy .cw-brow.l{transform:translateY(2px) rotate(-7deg)}
@@ -430,7 +458,7 @@
   .crit.sp-carry svg{filter:hue-rotate(-34deg) saturate(.95)}
   .crit.sp-quiet svg{filter:hue-rotate(165deg) saturate(.5)}
   @media (prefers-reduced-motion:reduce){
-    .crit *{animation:none!important}
+    .crit *,.fung *{animation:none!important}
     .crit{transition:opacity .18s ease}
   }
   .flag{width:9px;height:9px;border-radius:50%;flex:none;margin-top:4px;padding:0;
@@ -2644,6 +2672,32 @@ const CRIT_SVG = '<div class="crit-say">'
   + '<text class="cw-zzz" x="60" y="5">zzz</text>'
   + '</g></svg>';
 
+const FUNG_SVG = '<svg viewBox="0 0 32 22" width="36" height="25">'
+  + '<g class="fg-body">'
+  + '<path class="fg-stalk" d="M11 21 C 9.8 16.5 9.8 14.5 11 12.4"/>'
+  + '<path class="fg-cap" d="M4 13 q7 -9.5 14 0 q-7 2.8 -14 0 z"/>'
+  + '<path class="fg-stalk s" d="M23.4 21 C 22.7 18 22.7 17 23.4 15.6"/>'
+  + '<path class="fg-cap s" d="M18.6 16 q4.8 -6.4 9.6 0 q-4.8 2 -9.6 0 z"/>'
+  + '<circle class="fg-spot" cx="9" cy="9.8" r="1.1"/>'
+  + '<circle class="fg-spot" cx="13.6" cy="10.6" r=".8"/>'
+  + '<circle class="fg-spot" cx="23.2" cy="13.6" r=".7"/>'
+  + '<circle class="fg-spore" cx="16.5" cy="6.5" r=".9"/>'
+  + '<circle class="fg-spore b" cx="20.5" cy="4.5" r=".7"/>'
+  + '</g></svg>'
+  + '<div class="fung-say"><i class="fung-who">an unidentified mould</i>'
+  + '<span class="fung-line"></span></div>';
+/* It is not a nematode and it does not pretend to be polite. */
+const FUNG_LINES = [
+  "Lovely and damp back here. Thanks.",
+  "I only grow where nobody looks.",
+  "Your neglect, my medium.",
+  "Something on this project had to grow.",
+  "Give it a week and I'll have a colony.",
+  "Contamination is such an ugly word. I prefer tenant.",
+  "Don't clean this corner. We have an arrangement.",
+  "Shh. He's asleep. I'm the one you should worry about."
+];
+
 const CRITS = {
   /* The fifth one doesn't sit in a sidebar box at all: it hangs off the
      bottom of the board, and unlike the rest of them it is on your side. */
@@ -2723,6 +2777,7 @@ const CRITS = {
   stalled: {box:"stalledBox", sp:"sp-quiet", who:"C. japonica",
     pick: n => n<=1?0 : n===2?1 : 2,
     face: () => "sleepy",
+    fung: true,
     lines: [
       ["Something's gathering dust.",
        "One track's gone quiet. Not naming names."],
@@ -2773,6 +2828,13 @@ function critSay(k){
   c.querySelector(".crit-who").textContent = p.who;
   c.querySelector(".crit-line").textContent =
     p.lines[Math.floor(Math.random()*p.lines.length)];
+  const f = $("fung-"+k);
+  if (f){
+    const on = p.face === "sleepy";
+    f.className = "fung" + (on ? " on" : "");
+    if (on) f.querySelector(".fung-line").textContent =
+      FUNG_LINES[Math.floor(Math.random()*FUNG_LINES.length)];
+  }
 }
 const critBandWas = {};
 function critSet(k, n){
@@ -2795,6 +2857,14 @@ for (const k in CRITS){
   c.setAttribute("aria-hidden", "true");
   c.innerHTML = CRIT_SVG;
   host.append(c);
+  if (CRITS[k].fung){
+    const f = document.createElement("div");
+    f.className = "fung";
+    f.id = "fung-" + k;
+    f.setAttribute("aria-hidden", "true");
+    f.innerHTML = FUNG_SVG;
+    host.append(f);
+  }
   host.addEventListener("mouseenter", () => {
     const cm = CRITS[k].cameo;
     if (cm) critRoll[k] = Math.random() < cm.chance;
