@@ -298,12 +298,12 @@
   /* The little nematode who lives in the "to order & sort out" box and
      has opinions about how long things have been sitting there. It only
      shows itself while the mouse is over the box. */
-  #supBox{position:relative}
+  .crit-host{position:relative}
   .crit{position:absolute;right:7px;top:-35px;z-index:6;
     display:flex;align-items:flex-end;gap:5px;pointer-events:none;
     opacity:0;transform:translateY(13px) scale(.92);transform-origin:90% 100%;
     transition:opacity .18s ease,transform .26s cubic-bezier(.2,1.5,.4,1)}
-  #supBox:hover .crit,#supBox:focus-within .crit{opacity:1;transform:none}
+  .crit-host:hover .crit{opacity:1;transform:none}
   .crit-say{max-width:168px;font-size:10.5px;line-height:1.3;text-align:right;
     color:var(--ink);background:var(--panel);border:1px solid var(--line);
     border-radius:9px 9px 2px 9px;padding:4px 7px;margin-bottom:11px;
@@ -338,6 +338,33 @@
   .crit.cross .cw-brow.l{transform:rotate(15deg)}
   .crit.cross .cw-brow.r{transform:rotate(-15deg)}
   .crit.cross .cw-tail{animation-duration:.62s}
+  /* Eyes shut, for the worm who watches the quiet tracks. */
+  .cw-shut{stroke:var(--crit-line);stroke-width:1.7;stroke-linecap:round;fill:none;
+    display:none}
+  .cw-oh{fill:var(--crit-line);display:none}
+  .cw-drop{fill:#eef6ff;stroke:var(--crit-line);stroke-width:1;display:none}
+  .cw-zzz{display:none;font-size:7.5px;font-weight:700;fill:var(--crit-line);
+    opacity:.7;animation:critZzz 2.8s ease-in-out infinite}
+  @keyframes critZzz{0%,100%{opacity:.25;transform:translate(0,0)}
+    50%{opacity:.8;transform:translate(1px,-2px)}}
+  /* Far too much on today's list: eyes wide, mouth open, one bead of sweat. */
+  .crit.wow .cw-mouth{display:none}
+  .crit.wow .cw-oh,.crit.wow .cw-drop{display:block}
+  .crit.wow .cw-lid{stroke-width:0;animation:none}
+  .crit.wow .cw-brow.l{transform:translateY(-3px) rotate(10deg)}
+  .crit.wow .cw-brow.r{transform:translateY(-3px) rotate(-10deg)}
+  .crit.wow .cw-tail{animation-duration:.42s}
+  .crit.sleepy .cw-white,.crit.sleepy .cw-pupil,.crit.sleepy .cw-lid{display:none}
+  .crit.sleepy .cw-shut,.crit.sleepy .cw-zzz{display:block}
+  .crit.sleepy .cw-brow.l{transform:translateY(2px) rotate(-7deg)}
+  .crit.sleepy .cw-brow.r{transform:translateY(2px) rotate(7deg)}
+  .crit.sleepy .cw-tail{animation-duration:5s}
+  .crit.sleepy .crit-worm{animation-duration:6s}
+  /* One worm per section, told apart by colour. Rotating the hue of the
+     whole drawing keeps each of them in step with the light/dark theme. */
+  .crit.sp-today svg{filter:hue-rotate(62deg)}
+  .crit.sp-carry svg{filter:hue-rotate(-34deg) saturate(.95)}
+  .crit.sp-quiet svg{filter:hue-rotate(165deg) saturate(.5)}
   @media (prefers-reduced-motion:reduce){
     .crit *{animation:none!important}
     .crit{transition:opacity .18s ease}
@@ -560,7 +587,7 @@
       </div>
 
       <aside>
-        <div class="box">
+        <div class="box" id="todayBox">
           <h3>Today <span class="c" id="todayDate"></span></h3>
           <ul id="todayList"></ul>
           <div class="add">
@@ -579,25 +606,6 @@
 
         <div class="box" id="supBox">
           <h3>To order &amp; sort out <span class="c" id="supCount"></span></h3>
-          <div class="crit" id="supCrit" aria-hidden="true">
-            <div class="crit-say" id="supSay"></div>
-            <svg viewBox="0 0 70 34" width="82" height="40">
-              <g class="crit-worm">
-                <path class="cw-tail" d="M15 33 C 18 28 20 36 24 34"/>
-                <path class="cw-body" d="M24 34 C 30 33 35 28 39 23"/>
-                <ellipse class="cw-head" cx="52" cy="18" rx="13" ry="11.5"/>
-                <ellipse class="cw-white" cx="47.5" cy="16" rx="3.6" ry="3.8"/>
-                <ellipse class="cw-white" cx="57" cy="16" rx="3.6" ry="3.8"/>
-                <circle class="cw-pupil" cx="46.7" cy="17" r="1.9"/>
-                <circle class="cw-pupil" cx="56.2" cy="17" r="1.9"/>
-                <path class="cw-lid" d="M44.2 12.8 H50.8"/>
-                <path class="cw-lid" d="M53.7 12.8 H60.3"/>
-                <path class="cw-brow l" d="M43.2 10 L50.2 8.8"/>
-                <path class="cw-brow r" d="M54.6 8.6 L61.4 6.6"/>
-                <path class="cw-mouth" d="M47.4 23.6 L56.4 24.8"/>
-              </g>
-            </svg>
-          </div>
           <ul id="supList"></ul>
           <div class="add">
             <input id="supText" placeholder="Reagent, strain, anything else…">
@@ -2054,6 +2062,7 @@ function paintToday(){
     li.textContent = "Nothing yet for today.";
     list.append(li);
   }
+  critSet("today", mine.filter(e=>!e.done).length);
   mine.forEach(e=>list.append(taskLi(e,{lane:true})));
 }
 
@@ -2064,6 +2073,7 @@ function paintCarry(){
     .sort((a,b)=>a.date.localeCompare(b.date));
   $("carryBox").classList.toggle("hide", !old.length);
   $("carryCount").textContent = old.length ? old.length+" open" : "";
+  critSet("carry", old.length);
   const list = $("carryList"); list.textContent="";
   old.slice(0,14).forEach(e=>list.append(taskLi(e,{lane:true, when:true})));
 }
@@ -2075,6 +2085,7 @@ function paintStalled(){
     .filter(x=>x.s.status==="stalled")
     .sort((a,b)=>b.s.idle-a.s.idle);
   $("stalledBox").classList.toggle("hide", !st.length);
+  critSet("stalled", st.length);
   const list = $("stalledList"); list.textContent="";
   st.slice(0,10).forEach(({l,s})=>{
     const li = document.createElement("li");
@@ -2501,7 +2512,7 @@ function paintSupplies(){
     .sort((a,b)=>(a.done?1:0)-(b.done?1:0) || (a.created||0)-(b.created||0));
   const open = items.filter(s=>!s.done).length;
   $("supCount").textContent = open ? open+" open" : "";
-  critMood(open);
+  critSet("sup", open);
   $("supClearWrap").classList.toggle("hide", items.length === open);
   if (!items.length){
     const li = document.createElement("li");
@@ -2533,44 +2544,136 @@ function paintSupplies(){
   });
 }
 
-/* ---- the resident critic -------------------------------------------- *
- * A nematode leans over the edge of the "to order & sort out" box while
- * the mouse is in there. What it says depends on how far the pile has
- * got; the line is picked fresh each time you go in, so it doesn't turn
- * into wallpaper.                                                       */
-const CRIT_LINES = [
-  ["Nothing to sort. I don't trust this.",
-   "Empty. Who are you and what have you done with this list?",
-   "Clean. Savour it."],
-  ["A couple of things. You can manage a couple of things.",
-   "Almost respectable.",
-   "Go on then. It's right there."],
-  ["Still here. All of them.",
-   "I'm not going to say anything.",
-   "Some of these have seen a weekend."],
-  ["This is a list, not a landfill.",
-   "Shall I fetch a bigger box?",
-   "You added another one, didn't you."],
-  ["I've seen cleaner plates.",
-   "At this point it's a culture, not a list.",
-   "Genuinely — when?"]
-];
-const critBand = n => n === 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 9 ? 3 : 4;
-let critOpen = 0;
-function critMood(open){
-  critOpen = open;
-  const c = $("supCrit");
-  if (!c) return;
-  const b = critBand(open);
-  c.classList.toggle("ok", b === 0);
-  c.classList.toggle("cross", b === 4);
-  if (!$("supSay").textContent) critSay();
+/* ---- the residents --------------------------------------------------- *
+ * A nematode lives in the corner of each sidebar box and leans out while
+ * the mouse is over it. Each one watches its own number — today's open
+ * tasks, the unfinished pile, the ordering list, the quiet tracks — and
+ * its face and its line get worse as that number gets worse. The line is
+ * picked fresh on every hover so it doesn't turn into wallpaper. All of
+ * it is decoration: pointer-events are off, nothing is clickable.       */
+const CRIT_SVG = '<div class="crit-say"></div>'
+  + '<svg viewBox="0 0 70 34" width="82" height="40">'
+  + '<g class="crit-worm">'
+  + '<path class="cw-tail" d="M15 33 C 18 28 20 36 24 34"/>'
+  + '<path class="cw-body" d="M24 34 C 30 33 35 28 39 23"/>'
+  + '<ellipse class="cw-head" cx="52" cy="18" rx="13" ry="11.5"/>'
+  + '<ellipse class="cw-white" cx="47.5" cy="16" rx="3.6" ry="3.8"/>'
+  + '<ellipse class="cw-white" cx="57" cy="16" rx="3.6" ry="3.8"/>'
+  + '<circle class="cw-pupil" cx="46.7" cy="17" r="1.9"/>'
+  + '<circle class="cw-pupil" cx="56.2" cy="17" r="1.9"/>'
+  + '<path class="cw-lid" d="M44.2 12.8 H50.8"/>'
+  + '<path class="cw-lid" d="M53.7 12.8 H60.3"/>'
+  + '<path class="cw-shut" d="M44.4 16.2 q3.2 2.8 6.4 0"/>'
+  + '<path class="cw-shut" d="M53.9 16.2 q3.2 2.8 6.4 0"/>'
+  + '<path class="cw-brow l" d="M43.2 10 L50.2 8.8"/>'
+  + '<path class="cw-brow r" d="M54.6 8.6 L61.4 6.6"/>'
+  + '<path class="cw-mouth" d="M47.4 23.6 L56.4 24.8"/>'
+  + '<ellipse class="cw-oh" cx="52" cy="24" rx="2.5" ry="3.1"/>'
+  + '<path class="cw-drop" d="M64.6 10.6 q2.7 3.6 0 4.9 q-2.7 -1.3 0 -4.9"/>'
+  + '<text class="cw-zzz" x="60" y="5">zzz</text>'
+  + '</g></svg>';
+
+const CRITS = {
+  /* the one who minds the ordering list */
+  sup: {box:"supBox", sp:"sp-sort",
+    pick: n => n===0?0 : n<=2?1 : n<=5?2 : n<=9?3 : 4,
+    face: b => b===0?"ok" : b===4?"cross" : "",
+    lines: [
+      ["Nothing to sort. I don't trust this.",
+       "Empty. Who are you and what have you done with this list?",
+       "Clean. Savour it."],
+      ["A couple of things. You can manage a couple of things.",
+       "Almost respectable.",
+       "Go on then. It's right there."],
+      ["Still here. All of them.",
+       "I'm not going to say anything.",
+       "Some of these have seen a weekend."],
+      ["This is a list, not a landfill.",
+       "Shall I fetch a bigger box?",
+       "You added another one, didn't you."],
+      ["I've seen cleaner plates.",
+       "At this point it's a culture, not a list.",
+       "Genuinely — when?"]
+    ]},
+  /* the one who reads today's list over your shoulder */
+  today: {box:"todayBox", sp:"sp-today",
+    pick: n => n===0?0 : n<=3?1 : n<=7?2 : 3,
+    face: b => b===0?"ok" : b===3?"wow" : "",
+    lines: [
+      ["A blank day. Bold.",
+       "Nothing today. Holiday, or denial?",
+       "An empty day. Someone's feeling brave."],
+      ["This is doable.",
+       "Look at you, being realistic.",
+       "Three things is a day. Go on."],
+      ["Ambitious.",
+       "I hope you booked the scope.",
+       "That's a lot of lids to open."],
+      ["You are not doing all of this.",
+       "Pick three. I'll wait.",
+       "Who scheduled this? Oh. You did."]
+    ]},
+  /* the one who keeps count of what you left behind */
+  carry: {box:"carryBox", sp:"sp-carry",
+    pick: n => n===0?0 : n<=3?1 : n<=8?2 : 3,
+    face: b => b===3?"cross" : "",
+    lines: [
+      ["Nothing left behind. I'm as surprised as you."],
+      ["Yesterday called.",
+       "These were going to be quick.",
+       "Still warm. Barely."],
+      ["They're piling up at the back.",
+       "Every one of these took “five minutes”.",
+       "Tomorrow doesn't want these either."],
+      ["This is a graveyard.",
+       "Some of these predate the project.",
+       "Move them or let them go. I'm begging."]
+    ]},
+  /* the sleepy one, who lives with the tracks nobody has touched */
+  stalled: {box:"stalledBox", sp:"sp-quiet",
+    pick: n => n<=1?0 : n<=3?1 : 2,
+    face: () => "sleepy",
+    lines: [
+      ["Something's gathering dust.",
+       "One track's gone quiet. Not naming names."],
+      ["A couple of tracks are napping.",
+       "They're not dead. They're resting."],
+      ["Half the board is asleep. Including, I suspect, you.",
+       "It's very peaceful in here. Too peaceful."]
+    ]}
+};
+const critN = {};
+function critSay(k){
+  const c = $("crit-"+k); if (!c) return;
+  const d = CRITS[k], pool = d.lines[d.pick(critN[k]||0)];
+  c.querySelector(".crit-say").textContent =
+    pool[Math.floor(Math.random()*pool.length)];
 }
-function critSay(){
-  const pool = CRIT_LINES[critBand(critOpen)];
-  $("supSay").textContent = pool[Math.floor(Math.random()*pool.length)];
+const critBandWas = {};
+function critSet(k, n){
+  const b = CRITS[k].pick(n);
+  critN[k] = n;
+  const c = $("crit-"+k); if (!c) return;
+  const f = CRITS[k].face(b);
+  c.classList.remove("ok","cross","wow","sleepy");
+  if (f) c.classList.add(f);
+  if (critBandWas[k] !== b || !c.querySelector(".crit-say").textContent){
+    critBandWas[k] = b;
+    critSay(k);
+  }
 }
-$("supBox").addEventListener("mouseenter", critSay);
+for (const k in CRITS){
+  const host = $(CRITS[k].box);
+  if (!host) continue;
+  host.classList.add("crit-host");
+  const c = document.createElement("div");
+  c.className = "crit " + CRITS[k].sp;
+  c.id = "crit-" + k;
+  c.setAttribute("aria-hidden", "true");
+  c.innerHTML = CRIT_SVG;
+  host.append(c);
+  host.addEventListener("mouseenter", () => critSay(k));
+}
 
 function editSupply(node, s){
   const inp = document.createElement("input");
