@@ -16,6 +16,7 @@
     --f1:#e5484d; --f2:#e08c18; --f3:#9b6ef3; --f4:#3b82f6; --f5:#30a46c;
     --hot:#ffd400; --hot-wash:rgba(255,212,0,.42); --hot-ink:#a87c00;
     --go:#00bcb0; --go-wash:rgba(0,188,176,.20); --go-ink:#fff;
+    --crit:#e2bd6d; --crit-line:#5a4414; --crit-mad:#e0975c;
     --go-deep:#007f77;
   }
   @media (prefers-color-scheme: dark){
@@ -25,6 +26,7 @@
       --warm:#d9a85c; --stale:#e08a53;
       --hot:#ffd84d; --hot-wash:rgba(255,216,77,.20); --hot-ink:#ffd84d;
       --go:#24e6cf; --go-wash:rgba(36,230,207,.22); --go-ink:#06201d;
+      --crit:#c9a558; --crit-line:#241a08; --crit-mad:#cf8544;
       --go-deep:#24e6cf;
     }
   }
@@ -34,6 +36,7 @@
     --warm:#d9a85c; --stale:#e08a53;
     --hot:#ffd84d; --hot-wash:rgba(255,216,77,.20); --hot-ink:#ffd84d;
     --go:#24e6cf; --go-wash:rgba(36,230,207,.22); --go-ink:#06201d;
+    --crit:#c9a558; --crit-line:#241a08; --crit-mad:#cf8544;
     --go-deep:#24e6cf;
   }
   *{box-sizing:border-box}
@@ -291,6 +294,54 @@
     line-height:1.5}
   .repprev b{color:var(--ink)}
   .sup-done{text-decoration:line-through;color:var(--faint)}
+
+  /* The little nematode who lives in the "to order & sort out" box and
+     has opinions about how long things have been sitting there. It only
+     shows itself while the mouse is over the box. */
+  #supBox{position:relative}
+  .crit{position:absolute;right:7px;top:-35px;z-index:6;
+    display:flex;align-items:flex-end;gap:5px;pointer-events:none;
+    opacity:0;transform:translateY(13px) scale(.92);transform-origin:90% 100%;
+    transition:opacity .18s ease,transform .26s cubic-bezier(.2,1.5,.4,1)}
+  #supBox:hover .crit,#supBox:focus-within .crit{opacity:1;transform:none}
+  .crit-say{max-width:168px;font-size:10.5px;line-height:1.3;text-align:right;
+    color:var(--ink);background:var(--panel);border:1px solid var(--line);
+    border-radius:9px 9px 2px 9px;padding:4px 7px;margin-bottom:11px;
+    box-shadow:0 2px 8px rgba(0,0,0,.09)}
+  .crit svg{display:block;overflow:visible}
+  .cw-tail,.cw-body{fill:none;stroke:var(--crit);stroke-linecap:round}
+  .cw-tail{stroke-width:6.5;transform-origin:24px 34px;
+    animation:critTap 1.5s ease-in-out infinite}
+  .cw-body{stroke-width:8.5}
+  .cw-head{fill:var(--crit);stroke:var(--crit-line);stroke-width:1.2}
+  .cw-white{fill:#fff}
+  .cw-pupil{fill:var(--crit-line)}
+  .cw-lid{stroke:var(--crit);stroke-width:4;stroke-linecap:round;fill:none;
+    animation:critBlink 5.2s infinite}
+  .cw-brow{stroke:var(--crit-line);stroke-width:1.9;stroke-linecap:round;fill:none;
+    transform-box:fill-box;transform-origin:center;transition:transform .2s}
+  .cw-mouth{stroke:var(--crit-line);stroke-width:1.6;stroke-linecap:round;fill:none;
+    transition:d .2s}
+  .crit-worm{animation:critSigh 3.6s ease-in-out infinite}
+  @keyframes critTap{0%,62%,100%{transform:rotate(0)}74%{transform:rotate(-9deg)}
+    86%{transform:rotate(4deg)}}
+  @keyframes critBlink{0%,95%,100%{stroke-width:4}97.5%{stroke-width:11}}
+  @keyframes critSigh{0%,100%{transform:translateY(0)}50%{transform:translateY(1.4px)}}
+  /* Nothing on the list: pleasantly astonished rather than disappointed. */
+  .crit.ok .cw-lid{stroke-width:0;animation:none}
+  .crit.ok .cw-brow.l{transform:translateY(-2.5px) rotate(7deg)}
+  .crit.ok .cw-brow.r{transform:translateY(-2.5px) rotate(-7deg)}
+  /* A proper backlog: brows down, tail tapping twice as fast. */
+  .crit.cross .cw-head{fill:var(--crit-mad)}
+  .crit.cross .cw-tail,.crit.cross .cw-body{stroke:var(--crit-mad)}
+  .crit.cross .cw-lid{stroke:var(--crit-mad)}
+  .crit.cross .cw-brow.l{transform:rotate(15deg)}
+  .crit.cross .cw-brow.r{transform:rotate(-15deg)}
+  .crit.cross .cw-tail{animation-duration:.62s}
+  @media (prefers-reduced-motion:reduce){
+    .crit *{animation:none!important}
+    .crit{transition:opacity .18s ease}
+  }
   .flag{width:9px;height:9px;border-radius:50%;flex:none;margin-top:4px;padding:0;
     border:0;background:transparent;cursor:pointer;opacity:0;transition:opacity .12s;
     box-shadow:inset 0 0 0 1.5px var(--line)}
@@ -528,6 +579,25 @@
 
         <div class="box" id="supBox">
           <h3>To order &amp; sort out <span class="c" id="supCount"></span></h3>
+          <div class="crit" id="supCrit" aria-hidden="true">
+            <div class="crit-say" id="supSay"></div>
+            <svg viewBox="0 0 70 34" width="82" height="40">
+              <g class="crit-worm">
+                <path class="cw-tail" d="M15 33 C 18 28 20 36 24 34"/>
+                <path class="cw-body" d="M24 34 C 30 33 35 28 39 23"/>
+                <ellipse class="cw-head" cx="52" cy="18" rx="13" ry="11.5"/>
+                <ellipse class="cw-white" cx="47.5" cy="16" rx="3.6" ry="3.8"/>
+                <ellipse class="cw-white" cx="57" cy="16" rx="3.6" ry="3.8"/>
+                <circle class="cw-pupil" cx="46.7" cy="17" r="1.9"/>
+                <circle class="cw-pupil" cx="56.2" cy="17" r="1.9"/>
+                <path class="cw-lid" d="M44.2 12.8 H50.8"/>
+                <path class="cw-lid" d="M53.7 12.8 H60.3"/>
+                <path class="cw-brow l" d="M43.2 10 L50.2 8.8"/>
+                <path class="cw-brow r" d="M54.6 8.6 L61.4 6.6"/>
+                <path class="cw-mouth" d="M47.4 23.6 L56.4 24.8"/>
+              </g>
+            </svg>
+          </div>
           <ul id="supList"></ul>
           <div class="add">
             <input id="supText" placeholder="Reagent, strain, anything else…">
@@ -2431,6 +2501,7 @@ function paintSupplies(){
     .sort((a,b)=>(a.done?1:0)-(b.done?1:0) || (a.created||0)-(b.created||0));
   const open = items.filter(s=>!s.done).length;
   $("supCount").textContent = open ? open+" open" : "";
+  critMood(open);
   $("supClearWrap").classList.toggle("hide", items.length === open);
   if (!items.length){
     const li = document.createElement("li");
@@ -2461,6 +2532,45 @@ function paintSupplies(){
     list.append(li);
   });
 }
+
+/* ---- the resident critic -------------------------------------------- *
+ * A nematode leans over the edge of the "to order & sort out" box while
+ * the mouse is in there. What it says depends on how far the pile has
+ * got; the line is picked fresh each time you go in, so it doesn't turn
+ * into wallpaper.                                                       */
+const CRIT_LINES = [
+  ["Nothing to sort. I don't trust this.",
+   "Empty. Who are you and what have you done with this list?",
+   "Clean. Savour it."],
+  ["A couple of things. You can manage a couple of things.",
+   "Almost respectable.",
+   "Go on then. It's right there."],
+  ["Still here. All of them.",
+   "I'm not going to say anything.",
+   "Some of these have seen a weekend."],
+  ["This is a list, not a landfill.",
+   "Shall I fetch a bigger box?",
+   "You added another one, didn't you."],
+  ["I've seen cleaner plates.",
+   "At this point it's a culture, not a list.",
+   "Genuinely — when?"]
+];
+const critBand = n => n === 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 9 ? 3 : 4;
+let critOpen = 0;
+function critMood(open){
+  critOpen = open;
+  const c = $("supCrit");
+  if (!c) return;
+  const b = critBand(open);
+  c.classList.toggle("ok", b === 0);
+  c.classList.toggle("cross", b === 4);
+  if (!$("supSay").textContent) critSay();
+}
+function critSay(){
+  const pool = CRIT_LINES[critBand(critOpen)];
+  $("supSay").textContent = pool[Math.floor(Math.random()*pool.length)];
+}
+$("supBox").addEventListener("mouseenter", critSay);
 
 function editSupply(node, s){
   const inp = document.createElement("input");
