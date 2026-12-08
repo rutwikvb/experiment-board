@@ -362,6 +362,43 @@
   .crit.sleepy .crit-worm{animation-duration:6s}
   /* One worm per section, told apart by colour. Rotating the hue of the
      whole drawing keeps each of them in step with the light/dark theme. */
+  /* The worker, who hangs off the bottom edge of the board itself rather
+     than a sidebar box. It waits half a second before showing itself, so
+     it doesn't flash past every time the mouse crosses the grid. */
+  .crit.low{top:auto;bottom:-2px;transform-origin:90% 100%;
+    transform:translateY(52px) scale(1)}
+  .crit-host:hover .crit.low{transition-delay:.5s}
+  .cw-grin{stroke:var(--crit-line);stroke-width:1.7;stroke-linecap:round;
+    fill:none;display:none}
+  .crit.keen .cw-lid{animation:critBlinkThin 5.2s infinite}
+  .crit.keen .cw-brow.l{transform:translateY(-1px) rotate(9deg)}
+  .crit.keen .cw-brow.r{transform:translateY(-1px) rotate(-9deg)}
+  .crit.keen .cw-tail{animation-duration:.72s}
+  .crit.proud .cw-lid{animation:critBlinkThin 5.2s infinite}
+  .crit.proud .cw-mouth{display:none}
+  .crit.proud .cw-grin{display:block}
+  .crit.proud .cw-brow.l{transform:translateY(-2.5px) rotate(5deg)}
+  .crit.proud .cw-brow.r{transform:translateY(-2.5px) rotate(-5deg)}
+  .crit.proud .cw-tail{animation-duration:.55s}
+  @keyframes critBlinkThin{0%,95%,100%{stroke-width:1.4}97.5%{stroke-width:11}}
+  .crit.sp-work svg{filter:hue-rotate(-132deg) saturate(1.1)}
+  .crit-who{display:block;font-style:italic;font-weight:600;font-size:9px;
+    color:var(--faint);letter-spacing:.01em;margin-bottom:1px}
+  /* Pristionchus has a mouth the others don't: a wide jaw and two teeth.
+     It turns up when too many tracks have been left to go quiet. */
+  .cw-jaw,.cw-fang{display:none}
+  .crit.pred .cw-jaw{display:block;fill:var(--crit-line)}
+  .crit.pred .cw-fang{display:block;fill:#fff8ee}
+  .crit.pred .cw-mouth{display:none}
+  .crit.pred .cw-lid{stroke-width:5.4;animation:none}
+  .crit.pred .cw-brow.l{transform:translateY(1px) rotate(19deg)}
+  .crit.pred .cw-brow.r{transform:translateY(1px) rotate(-19deg)}
+  .crit.pred .cw-tail{animation-duration:.5s}
+  .crit.pred .crit-worm{animation:critLunge 1.7s ease-in-out infinite}
+  .crit.pred .crit-say{border-color:var(--stale)}
+  @keyframes critLunge{0%,70%,100%{transform:translateX(0)}
+    80%{transform:translateX(-3px) translateY(1px)}88%{transform:translateX(1px)}}
+  .crit.sp-pred svg{filter:hue-rotate(-16deg) saturate(1.35) brightness(.74)}
   .crit.sp-today svg{filter:hue-rotate(62deg)}
   .crit.sp-carry svg{filter:hue-rotate(-34deg) saturate(.95)}
   .crit.sp-quiet svg{filter:hue-rotate(165deg) saturate(.5)}
@@ -567,7 +604,7 @@
     <div class="stats" id="stats"></div>
 
     <div class="cols">
-      <div class="board">
+      <div class="board" id="boardPane">
         <div class="boardbar">
           <button class="btn sm" id="prev">‹ earlier</button>
           <button class="btn sm" id="today">Today</button>
@@ -1643,6 +1680,7 @@ function paintStats(){
                                  && !laneDone(e.lane) && !laneShut(e.lane)).length;
   const today = entries.filter(e=>e.date===todayIso() && onBoard(e)
                                   && !laneShut(e.lane)).length;
+  critSet("board", today);
   $("stats").innerHTML =
       stat(mine.length, "parallel tracks")
     + stat(st.filter(s=>s.status==="active").length, "touched in "+WARM+" days")
@@ -2551,7 +2589,8 @@ function paintSupplies(){
  * its face and its line get worse as that number gets worse. The line is
  * picked fresh on every hover so it doesn't turn into wallpaper. All of
  * it is decoration: pointer-events are off, nothing is clickable.       */
-const CRIT_SVG = '<div class="crit-say"></div>'
+const CRIT_SVG = '<div class="crit-say">'
+  + '<i class="crit-who"></i><span class="crit-line"></span></div>'
   + '<svg viewBox="0 0 70 34" width="82" height="40">'
   + '<g class="crit-worm">'
   + '<path class="cw-tail" d="M15 33 C 18 28 20 36 24 34"/>'
@@ -2568,14 +2607,37 @@ const CRIT_SVG = '<div class="crit-say"></div>'
   + '<path class="cw-brow l" d="M43.2 10 L50.2 8.8"/>'
   + '<path class="cw-brow r" d="M54.6 8.6 L61.4 6.6"/>'
   + '<path class="cw-mouth" d="M47.4 23.6 L56.4 24.8"/>'
+  + '<path class="cw-grin" d="M46.8 22.4 q5.2 4.6 10.4 0"/>'
+  + '<path class="cw-jaw" d="M45.2 21 q6.8 8.4 13.6 0 z"/>'
+  + '<path class="cw-fang" d="M47.6 21.6 l1.9 3.9 l1.9 -3.9 z"/>'
+  + '<path class="cw-fang" d="M52.6 21.6 l1.9 4.3 l1.9 -4.3 z"/>'
   + '<ellipse class="cw-oh" cx="52" cy="24" rx="2.5" ry="3.1"/>'
   + '<path class="cw-drop" d="M64.6 10.6 q2.7 3.6 0 4.9 q-2.7 -1.3 0 -4.9"/>'
   + '<text class="cw-zzz" x="60" y="5">zzz</text>'
   + '</g></svg>';
 
 const CRITS = {
+  /* The fifth one doesn't sit in a sidebar box at all: it hangs off the
+     bottom of the board, and unlike the rest of them it is on your side. */
+  board: {box:"boardPane", sp:"sp-work", who:"C. brenneri", low:true,
+    pick: n => n===0?0 : n<=3?1 : n<=7?2 : 3,
+    face: b => b===3?"proud" : "keen",
+    lines: [
+      ["Right. Where do we start?",
+       "Nothing logged yet. Let's fix that.",
+       "I've got all day. So have you."],
+      ["Good. Keep going.",
+       "That's a start. Next one.",
+       "Momentum. I like momentum."],
+      ["Now we're working.",
+       "Look at this board go.",
+       "This is what a proper day looks like."],
+      ["Outstanding. Genuinely.",
+       "You're showing off now.",
+       "Leave some science for tomorrow."]
+    ]},
   /* the one who minds the ordering list */
-  sup: {box:"supBox", sp:"sp-sort",
+  sup: {box:"supBox", sp:"sp-sort", who:"C. briggsae",
     pick: n => n===0?0 : n<=2?1 : n<=5?2 : n<=9?3 : 4,
     face: b => b===0?"ok" : b===4?"cross" : "",
     lines: [
@@ -2596,7 +2658,7 @@ const CRITS = {
        "Genuinely — when?"]
     ]},
   /* the one who reads today's list over your shoulder */
-  today: {box:"todayBox", sp:"sp-today",
+  today: {box:"todayBox", sp:"sp-today", who:"C. elegans",
     pick: n => n===0?0 : n<=3?1 : n<=7?2 : 3,
     face: b => b===0?"ok" : b===3?"wow" : "",
     lines: [
@@ -2614,7 +2676,7 @@ const CRITS = {
        "Who scheduled this? Oh. You did."]
     ]},
   /* the one who keeps count of what you left behind */
-  carry: {box:"carryBox", sp:"sp-carry",
+  carry: {box:"carryBox", sp:"sp-carry", who:"C. remanei",
     pick: n => n===0?0 : n<=3?1 : n<=8?2 : 3,
     face: b => b===3?"cross" : "",
     lines: [
@@ -2630,34 +2692,51 @@ const CRITS = {
        "Move them or let them go. I'm begging."]
     ]},
   /* the sleepy one, who lives with the tracks nobody has touched */
-  stalled: {box:"stalledBox", sp:"sp-quiet",
-    pick: n => n<=1?0 : n<=3?1 : 2,
+  stalled: {box:"stalledBox", sp:"sp-quiet", who:"C. japonica",
+    pick: n => n<=1?0 : n===2?1 : 2,
     face: () => "sleepy",
     lines: [
       ["Something's gathering dust.",
        "One track's gone quiet. Not naming names."],
-      ["A couple of tracks are napping.",
+      ["Two tracks are napping.",
        "They're not dead. They're resting."],
-      ["Half the board is asleep. Including, I suspect, you.",
-       "It's very peaceful in here. Too peaceful."]
-    ]}
+      []   /* past two, the quiet one is eaten — see alt, below */
+    ],
+    /* Three tracks left to go quiet and the predator turns up. It is the
+       one nematode in here that eats the other four, which it would like
+       you to keep in mind. */
+    alt: {at: b => b === 2, sp:"sp-pred", face:"pred",
+      who:"Pristionchus pacificus",
+      lines: [
+        "Lovely quiet tracks you've got. Be a shame if something ate them.",
+        "I eat Caenorhabditis. Your tracks are next.",
+        "Three tracks asleep. I only need the one mouth.",
+        "Nobody is watching these. Nobody would miss them.",
+        "I'm not the nice worm. Log something."
+      ]}}
 };
 const critN = {};
+function critAlt(k, b){
+  const a = CRITS[k].alt;
+  return (a && a.at(b)) ? a : null;
+}
 function critSay(k){
   const c = $("crit-"+k); if (!c) return;
-  const d = CRITS[k], pool = d.lines[d.pick(critN[k]||0)];
-  c.querySelector(".crit-say").textContent =
+  const d = CRITS[k], b = d.pick(critN[k]||0), a = critAlt(k, b);
+  const pool = a ? a.lines : d.lines[b];
+  c.querySelector(".crit-who").textContent = a ? a.who : d.who;
+  c.querySelector(".crit-line").textContent =
     pool[Math.floor(Math.random()*pool.length)];
 }
 const critBandWas = {};
 function critSet(k, n){
-  const b = CRITS[k].pick(n);
+  const d = CRITS[k], b = d.pick(n);
   critN[k] = n;
   const c = $("crit-"+k); if (!c) return;
-  const f = CRITS[k].face(b);
-  c.classList.remove("ok","cross","wow","sleepy");
-  if (f) c.classList.add(f);
-  if (critBandWas[k] !== b || !c.querySelector(".crit-say").textContent){
+  const a = critAlt(k, b), f = a ? a.face : d.face(b);
+  c.className = "crit " + (a ? a.sp : d.sp) + (f ? " " + f : "")
+    + (d.low ? " low" : "");
+  if (critBandWas[k] !== b || !c.querySelector(".crit-line").textContent){
     critBandWas[k] = b;
     critSay(k);
   }
@@ -2667,7 +2746,7 @@ for (const k in CRITS){
   if (!host) continue;
   host.classList.add("crit-host");
   const c = document.createElement("div");
-  c.className = "crit " + CRITS[k].sp;
+  c.className = "crit " + CRITS[k].sp + (CRITS[k].low ? " low" : "");
   c.id = "crit-" + k;
   c.setAttribute("aria-hidden", "true");
   c.innerHTML = CRIT_SVG;
