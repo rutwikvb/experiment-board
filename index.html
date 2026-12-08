@@ -649,6 +649,45 @@
   .papbar{display:flex;gap:6px;align-items:center;margin-bottom:9px}
   .papbar input{flex:1;min-width:0;padding:7px 9px;border:1px solid var(--line);
     border-radius:8px;background:var(--sunk);color:var(--ink)}
+  /* the papers window earns its width: longer titles, fewer wraps */
+  #papDlg{max-width:880px}
+  #papDlg .paps{max-height:min(52vh,460px)}
+  #papDlg .paps select{max-width:150px}
+  /* the primer box: one line a primer, the numbers you reach for while
+   * setting a PCR up, and the sequence a click away from the clipboard */
+  #priDlg{max-width:980px}
+  #priGroups{max-height:88px;overflow:auto;align-content:flex-start}
+  .pris{max-height:min(52vh,460px);overflow:auto;border:1px solid var(--line);
+    border-radius:8px;margin-bottom:10px}
+  .pris .pz{display:flex;gap:10px;align-items:flex-start;padding:8px 10px}
+  .pris .pz+.pz{border-top:1px solid var(--line)}
+  .pris .pz:hover{background:var(--accent-soft)}
+  .pris .nm{flex:none;width:112px;font-size:12.5px;font-weight:600;color:var(--ink);
+    word-break:break-word}
+  .pris .nm span{display:block;font-weight:400;font-size:11px;color:var(--faint);
+    margin-top:1px}
+  .pris .mid{flex:1;min-width:0}
+  .pris .sq{display:inline-block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:12px;line-height:1.35;color:var(--ink);word-break:break-all;cursor:copy;
+    border:0;background:transparent;padding:0;text-align:left}
+  .pris .sq:hover{color:var(--accent);text-decoration:underline}
+  .pris .meta{display:block;font-size:11.5px;color:var(--faint);margin-top:2px;
+    word-break:break-word}
+  .pris .nt{display:block;font-size:12px;color:var(--ink);opacity:.8;margin-top:2px;
+    cursor:text}
+  .pris .side{display:flex;gap:3px;align-items:center;flex:none}
+  .pris .x{border:0;background:transparent;color:var(--faint);font-size:13px;
+    line-height:1;padding:3px 5px;border-radius:6px;cursor:pointer}
+  .pris .x:hover{background:var(--accent-soft);color:var(--accent)}
+  .pris .x.del:hover{background:var(--stale);color:#fff}
+  .pris .none{display:block;padding:14px 12px;color:var(--faint);font-size:12.5px}
+  .prigrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .prigrid label{display:block;font-size:11.5px;color:var(--faint);margin-bottom:3px}
+  .prigrid input{width:100%;padding:6px 8px;border:1px solid var(--line);
+    border-radius:7px;background:var(--sunk);color:var(--ink);font-size:12.5px}
+  .prigrid .wide{grid-column:span 2}
+  .prigrid .all{grid-column:1/-1}
+  .prigrid input.seq{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
   .plist{max-height:190px;overflow:auto;border:1px solid var(--line);
     border-radius:8px;margin-bottom:10px}
   .plist .pi{display:flex;gap:8px;align-items:center;padding:7px 10px;cursor:pointer}
@@ -721,6 +760,7 @@
       <button class="btn" id="backupBtn">Back up</button>
       <button class="btn" id="restoreBtn">Restore</button>
       <input type="file" id="restoreFile" accept="application/json,.json">
+      <button class="btn" id="priBtn">Primers</button>
       <button class="btn" id="themeBtn">Dark / light</button>
     </span>
   </header>
@@ -1114,6 +1154,53 @@
   </div>
 </form></dialog>
 
+<!-- the primer box: what is in the freezer, what it amplifies, at what Ta -->
+<dialog id="priDlg"><form method="dialog" class="dlg">
+  <h2>Primers</h2>
+  <div class="sub">Everything in the boxes, grouped by what it is for. Click a
+    sequence to copy it. Length, GC and Tm are worked out as you go.</div>
+  <div class="field">
+    <label>Targets</label>
+    <div class="protobar" id="priGroups"></div>
+  </div>
+  <div class="papbar">
+    <input id="priSearch" placeholder="Name, gene, sequence, note…">
+    <button class="btn sm pri" id="priNew" type="button">+ Primer</button>
+    <button class="btn sm" id="priCopyAll" type="button">Copy as TSV</button>
+  </div>
+  <div class="pris" id="priList"></div>
+  <div class="foot">
+    <span class="sub" id="priCount"></span>
+    <span class="spacer"></span>
+    <button class="btn" value="cancel">Close</button>
+  </div>
+</form></dialog>
+
+<dialog id="priEdit"><form method="dialog" class="dlg">
+  <h2 id="priEditTitle">Primer</h2>
+  <div class="prigrid" style="margin-top:10px">
+    <div class="wide"><label>Name</label><input id="pf_name" placeholder="RB74"></div>
+    <div class="wide"><label>Gene / target</label><input id="pf_gene" placeholder="cep-1"></div>
+    <div class="all"><label>Sequence 5′→3′</label><input id="pf_seq" class="seq" placeholder="ACGT…"></div>
+    <div><label>Allele</label><input id="pf_allele" placeholder="gk138"></div>
+    <div><label>Box #</label><input id="pf_box"></div>
+    <div><label>WT amplicon</label><input id="pf_wt"></div>
+    <div><label>Mutant amplicon</label><input id="pf_mut"></div>
+    <div><label>Restriction enzyme</label><input id="pf_renz"></div>
+    <div><label>DreamTaq Ta</label><input id="pf_dream"></div>
+    <div><label>Phusion Ta</label><input id="pf_phus"></div>
+    <div><label>Made by</label><input id="pf_by"></div>
+    <div class="all"><label>What it is for</label><input id="pf_note"></div>
+    <div class="all"><label>Source / reference</label><input id="pf_src"></div>
+  </div>
+  <div class="foot">
+    <span class="sub" id="priStats"></span>
+    <span class="spacer"></span>
+    <button class="btn pri" id="priSave" value="save" type="button">Save</button>
+    <button class="btn" value="cancel">Cancel</button>
+  </div>
+</form></dialog>
+
 
 <script>
 "use strict";
@@ -1122,7 +1209,7 @@
 const WARM = 3, STALE = 8;
 let db = null, uid = null;
 let lanes = [], entries = [], templates = [], boards = [], supplies = [],
-    papers = [];
+    papers = [], primers = [];
 let curBoard = null;        // id of the project tab in view
 let anchor = null;          // leftmost day shown on the board
 let span = 21;              // days across
@@ -1202,7 +1289,7 @@ function laneStatus(id){
    or using another browser means starting over. */
 const KEY = "experiment-board-v1";
 let bank = {boards:{}, lanes:{}, entries:{}, templates:{}, supplies:{},
-            papers:{}};
+            papers:{}, primers:{}};
 
 function load(){
   let raw = null;
@@ -1210,7 +1297,7 @@ function load(){
   if (raw){
     try {
       const parsed = JSON.parse(raw);
-      for (const c of ["boards","lanes","entries","templates","supplies","papers"])
+      for (const c of ["boards","lanes","entries","templates","supplies","papers","primers"])
         bank[c] = parsed[c] || {};
     } catch(e){ console.error("Saved data could not be read", e); }
   }
@@ -1243,11 +1330,13 @@ function refresh(){
   templates = list("templates");
   supplies = list("supplies");
   papers = list("papers");
+  primers = list("primers");
   ready = {boards:true, lanes:true, entries:true};
   paint();
   fillTemplateList();
   if ($("cellDlg") && $("cellDlg").open){ paintCellProtocols(); paintCellPapers(); }
   if ($("papDlg") && $("papDlg").open) paintPapers();
+  if ($("priDlg") && $("priDlg").open) paintPrimers();
 }
 
 async function boot(){ load(); await restoreFileLink(); }
@@ -1360,7 +1449,7 @@ async function reconnectFile(){
   const text = await (await fileHandle.getFile()).text();
   try {
     const parsed = JSON.parse(text);
-    for (const c of ["boards","lanes","entries","templates","supplies","papers"])
+    for (const c of ["boards","lanes","entries","templates","supplies","papers","primers"])
       bank[c] = parsed[c] || {};
     persist(); refresh();
   } catch(e){}
@@ -1379,7 +1468,7 @@ async function restoreFileLink(){
   if (state === "granted"){
     try {
       const parsed = JSON.parse(await (await h.getFile()).text());
-      for (const c of ["boards","lanes","entries","templates","supplies","papers"])
+      for (const c of ["boards","lanes","entries","templates","supplies","papers","primers"])
         bank[c] = parsed[c] || {};
       persist(); refresh();
     } catch(e){}
@@ -1628,7 +1717,7 @@ async function importAll(file){
     "Replace");
   if (!ok) return;
   const before = JSON.parse(JSON.stringify(bank));
-  for (const c of ["boards","lanes","entries","templates","supplies","papers"]) bank[c] = parsed[c] || {};
+  for (const c of ["boards","lanes","entries","templates","supplies","papers","primers"]) bank[c] = parsed[c] || {};
   persist(); refresh();
   pushUndo("Restored a backup", async () => { bank = before; persist(); refresh(); });
 }
@@ -4590,6 +4679,235 @@ $("papDelFolder").onclick = async () => {
   });
 };
 
+/* -------------------------------------------------------- the primers */
+/* A primer is only useful with its numbers beside it: what it amplifies in
+ * wild type, what it gives in the mutant, the annealing temperature that
+ * worked, and which box it is sitting in. The sequence itself tells us the
+ * rest — length, GC and a Tm — so those are never typed in. */
+const PRIMER_COLS = ["name", "gene", "allele", "seq", "box", "wt", "mut", "renz", "by", "last", "dream", "phus", "note", "src"];
+const PRIMER_SEED = [["EE7","met-2","ok2307","ACACGAAGCACCGAATCCAT","","2138","807","","Ethan","","","","Forward primer for met-2(ok2307)",""],["EE8","met-2","ok2307","GCAAACGGTTGGTTTGTCCA","","2138","807","","Ethan","","","","Reverse primer for met-2(ok2307)",""],["RB1","pRB1 plasmid","","GTGCTTTTTGTGAAATTTCTcttaagttcaatccggaaagg","","4919","","","","","","","pAB0329 (pMEX-5 Promoter) pMEX-5::FLP::SL2::mNG:: FWD (1)","for pRB1 plasmid creation"],["RB2","pRB1 plasmid","","ATGCTGTATTTTTTGTCCATtctctgtctgaaacattcaattg","","4919","","","","","","","pAB0329 (pMEX-5 Promoter) pMEX-5::FLP::SL2::mNG:: REV (1)","for pRB1 plasmid creation"],["RB3","pRB1 plasmid","","ttgaatgtttcagacagagaATGGACAAAAAATACAGCATCGGCCTTG","","4411","","","","","","","pBC1724-putative FWD","for pRB1 plasmid creation"],["RB4","pRB1 plasmid","","TCTTCTCCCTTCGACACCATGACCTTACGCTTCTTCTTTGGGGATCCGGA","","4411","","","","","","","pBC1724-putative REV","for pRB1 plasmid creation"],["RB5","pRB1 plasmid","","CAAAGAAGAAGCGTAAGGTCATGGTGTCGAAGGGAGAAGA","","952","","","","","","","pAB0329 (pMEX-5 Promoter) pMEX-5::FLP::SL2::mNG:: FWD (2)","for pRB1 plasmid creation"],["RB6","pRB1 plasmid","","ACCTTACGCTTCTTCTTTGGCTTGTAGAGTTCATCCATTCC","","952","","","","","","","pAB0329 (pMEX-5 Promoter) pMEX-5::FLP::SL2::mNG:: REV (2)","for pRB1 plasmid creation"],["RB7","pRB1 plasmid","","GAATGGATGAACTCTACAAGCCAAAGAAGAAGCGTAAGGT","","937","","","","","","","pDD162 (Peft-3::Cas9 + Empty sgRNA) FWD","for pRB1 plasmid creation"],["RB8","pRB1 plasmid","","ctttccggattgaacttaagAGAAATTTCACAAAAAGCACC","","937","","","","","","","pDD162 (Peft-3::Cas9 + Empty sgRNA) REV","for pRB1 plasmid creation"],["RB9","pRB1 plasmid","","tgcttgttgcaaaaggagggcg","","4936","","","","","","","pBC1724-putative FWD-gen.","for pRB1 plasmid creation"],["RB10","pRB1 plasmid","","accttcgggcatggcactcttg","","4936","","","","","","","pBC1724-putative REV-gen.","for pRB1 plasmid creation"],["RB11","","","TGGACTTCCAACAGCTTGATTAT","","995","","","","","","","rec-8_PstI_F","for cloning rec-8 (ahringer) in l4440"],["RB12","","","CGAGAAAAAGAAATCACCATGCAC","","995","","","","","","","rec-8_NheI_R","for cloning rec-8 (ahringer) in l4440"],["RB13","","","GCGACTCTGCAGTGGACTTCCAACAGCTTGATTAT","","995","","","","","","","rec-8_PstI_F","for cloning rec-8 (ahringer) in l4440 with REs"],["RB14","","","GCGACTGCTAGCGAGAAAAAGAAATCACCATGCAC","","995","","","","","","","rec-8_NheI_R","for cloning rec-8 (ahringer) in l4440 with REs"],["RB15","GFP-codon op.","","GAGAGGAGCTCTTCACCGG","","800","","","","","","","for vha-6 GFP","pCFJ1137 GFP from this plasmid"],["RB16","GFP-codon op.","","GACCATGTGGTCACGCTTC","","800","","","","","","","for vha-6 GFP","pCFJ1137 GFP from this plasmid"],["pBluescriptKS_F","","","TCGAGGTCGACGGTATC","","","","","","","","","",""],["pBluescriptKS_R","","","TCTAGAACTAGTGGATC","","","","","","","","","",""],["EE154","sid-3","ok973","CAGCGTAATCAGTGGTGGGT","","295","0","","","","","","sid-3 internal",""],["EE155","sid-3","ok973","GCGGTCCTTAAAAATAACGGCT","","295","0","","","","","","sid-3 internal",""],["RB17","cep-1","gk138","AGTGTCGAAGTCATACTGAACGA","","1881","222","","","","57.8","","",""],["RB18","cep-1","gk138","ACTGGTGGAGTTCTGTGCAT","","1881","222","","","","57.8","","",""],["RB19","pRB1 plasmid genotyping","","TACGACGTCCCAGACTACGCCG","","1296","384","","","","","","with RB21","pRB1 1455-1476 FWD 4"],["RB20","pRB1 plasmid genotyping","","GCCAATGGCCGCCAACTACCTC","","1235","","","","","","","with RB22","pRB1 3196-3217 REV 4"],["RB21","pRB1 plasmid genotyping","","AGCGCTCGCATTTTTCTCAACCT","","1296","384","","","","","","with RB19","pRB1 2368-2389 FWD 2"],["RB22","pRB1 plasmid genotyping","","ctgctggcttggactctcgcac","","1235","","","","","","","with RB20","pRB1 4195-4216 REV 2"],["RB23","pRB1 plasmid genotyping","","ACGACGGGACTTGGAGAGACGG","","1349","","","","","","","","pRB1 9116-9137 REV 3"],["RB24","pRB1 plasmid genotyping","","gttccacgcccaggagaacacg","","1349","","","","","","","","pRB1 7789-7810 FWD 3"],["RB25","pmk-1","km25","GCTAAAATATCTCAAAACTGTGG","","865","490","","","","","","",""],["RB26","pmk-1","km25","GTATCAATGTTGATGGGAGC","","865","490","","","","","","",""],["RB27","pRB1 plasmid- gRNA insertion","","ACACCTCCTATTGCGAGATGTCTTGGTTGTCTGGTAAAAGGACAGTTTTAGAGCTAGAAATAGCAAGTTAAAATAAGGCTAGTCCG","","5615","","","","","","","","Guide 1 junction F"],["RB28","pRB1 plasmid- gRNA insertion","","ACACCTCCTATTGCGAGATGTCTTGATACCCAGATCATATGAAAGTTTTAGAGCTAGAAATAGCAAGTTAAAATAAGGCTAGTCCG","","5615","","","","","","","","Guide 2 junction F"],["RB29","pRB1 plasmid- gRNA insertion","","CGACTCCGGAGGCGTTGATTGGGTTC","","5615","","","","","","","","Opposite R"],["RB30","pRB1 plasmid- gRNA insertion","","AGAACCCAATCAACGCCTCCGGAGTC","","5496","","","","","","","","Opposite F"],["RB31","pRB1 plasmid- gRNA insertion","","CAAGACATCTCGCAATAGGAGGTGTTTATATAGGGGCA","","5496","","","","","","","","Junction R"],["RB32","","","TCGTATGGGTACACTTTTCTTTTCTTTTTAGGCTTGTAGAGTTCATCCATTCC","","","","","","","","","RB6 new with new SV40","dont need to use anymore, got pRB1"],["RB33","","","CCTAAAAAGAAAAGAAAAGTGTACCCATACGACGTCCCAGACTACGCCTAAACTAGTGATAAATGCAAAATCCTTTCAAGCATTCC","","","","","","","","","RB7 new with new SV40","dont need to use anymore, got pRB1"],["RB34","cep-1","gk138","TCCCGAGTTACCTGCCTACA","","710","-","","","","","","another primer pair for detecting WT",""],["RB35","cep-1","gk138","AGCTAAAAATACTTACAGTGAGCGT","","710","-","","","","","","another primer pair for detecting WT",""],["RB36","pie-1::GFP","","TGTGAGTCCCGCAACGAAAA","","664","-","","","","","","",""],["RB37","pie-1::GFP","","ACGTGTCTTGTAGTTCCCGT","","664","-","","","","","","",""],["RB38","RB1 genotyping 1","","TAACGGCCCTGCAGACATTT","","","","","","","","","Complete genotyping of RB1 insertion in PX696",""],["RB39","RB1 genotyping 1","","TGCTCGACGAAGAGTTGCTT","","","","","","","","","Complete genotyping of RB1 insertion in PX696",""],["RB40","RB1 genotyping 2","","CGTCCGTAAGATGATCGCCA","","","","","","","","","Complete genotyping of RB1 insertion in PX696",""],["RB41","RB1 genotyping 2","","CCGGAAACCAAAGGACGAGA","","","","","","","","","Complete genotyping of RB1 insertion in PX696",""],["RB42","DEL673 – N2 flanking","","TACGCAATTGGGCCTCTGG","","","","","","","","","for N2x CB experiment.",""],["RB43","DEL673 – N2 flanking","","GCTCCTTCACCGCTCCTTC","","","","","","","","","for N2x CB experiment.",""],["RB44","DEL95907 – N2 flanking","","ATTACCCGGGATTCCCACCG","","","","","","","","","for N2x CB experiment.",""],["RB45","DEL95907 – N2 flanking","","GTGGGCACTTGTAGTCGTGG","","","","","","","","","for N2x CB experiment.",""],["RB46","DEL95907 – N2 internal","","CTGCGGGAGTCGATGGATAC","","","","","","","","","for N2x CB experiment.",""],["RB47","DEL95907 – N2 internal","","TGCGGTTTGGGCTTCATTTG","","","","","","","","","for N2x CB experiment.",""],["RB48","DEL87869 – CB4856 junction/flanking","","CATCAGGTTTATAGAACTCAAAAAATTCTC","","","","","","","","","for N2x CB experiment.",""],["RB49","DEL87869 – CB4856 junction/flanking","","TACGTGGATCCCCGAGTTCT","","","","","","","","","for N2x CB experiment.",""],["RB50","DEL87869 – N2 deletion-specific","","CTCATCGGCGACTGCAAATC","","","","","","","","","for N2x CB experiment.",""],["RB51","DEL87869 – N2 deletion-specific","","GGCGAGATCAGGAATGGAGG","","","","","","","","","for N2x CB experiment.",""],["RB52","DEL105203 – N2 deletion-specific","","GTTCTGAGCGCTACGATTGC","","","","","","","","","for N2x CB experiment.",""],["RB53","DEL105203 – N2 deletion-specific","","TTTGTGCAGTTGGGGAGAGG","","","","","","","","","for N2x CB experiment.",""],["RB54","INS96059 – CB4856 insertion","","TAGGGAGCCCCGTCAACTTA","","","","","","","","","for N2x CB experiment.",""],["RB55","INS96059 – CB4856 insertion","","GGCTTACGCGACACTCAAAT","","","","","","","","","for N2x CB experiment.",""],["RB56","INS92402 – CB4856 insertion","","GCTGCTGGGTACTCGTTCAAT","","","","","","","","","for N2x CB experiment.",""],["RB57","INS92402 – CB4856 insertion","","TCCATAAACAGCAGCCGAGA","","","","","","","","","for N2x CB experiment.",""],["RB58","INS88921 – CB4856-specific","","TCGCATTGTTGAAAACGTGCT","","","","","","","","","for N2x CB experiment.",""],["RB59","INS88921 – CB4856-specific","","ACTGGAACACTAATGGGGGT","","","","","","","","","for N2x CB experiment.",""],["RB60","INS99480 – CB4856-specific","","TACAGTGCAGAGGTTACGGT","","","","","","","","","for N2x CB experiment.",""],["RB61","INS99480 – CB4856-specific","","TCATGAGGATTGGTGCCGAG","","","","","","","","","for N2x CB experiment.",""],["RB62","Chr III – N2/CB4856 common","","CCGTGTCGCTGACATGTTGA","","","","","","","","","for N2x CB experiment.",""],["RB63","Chr III – N2/CB4856 common","","ACCAGTTCCAGCCGAAATCA","","","","","","","","","for N2x CB experiment.",""],["RB64","Chr II – N2/CB4856 common","","TTCCAATTGAACCCGCCAGA","","","","","","","","","for N2x CB experiment.",""],["RB65","Chr II – N2/CB4856 common","","ACCCAATTCAATTAATGTTGCGTG","","","","","","","","","for N2x CB experiment.",""],["RB66","mcherry-his58","TMR17 ltIs37","GTCTCAAAGGGTGAAGAAGAT","","-","1231","","","","","","",""],["RB67","mcherry-his58","TMR17 ltIs37","TTACTTGCTGgAAGTGTACTTG","","-","1231","","","","","","",""],["RB68","zim-2(tm574)","tm574","ttctagatgacctgcgatgattgg","","729","314","","","","","","",""],["RB69","zim-2(tm574)","tm574","acgacatttcgacttcctcgc","","729","314","","","","","","",""],["RB70","INS168421 chr. V CB4856-specific","","GGCAATGCACAATGTAGACGTT","","100","","","","","","","",""],["RB71","INS168421 chr. V CB4856-specific","","CCTAGTTTTGGCGAATTGGCAA","","100","","","","","","","",""],["RB72","Chr. V common","","GATCTCTCTGCACTTCCGCTT","","130","","","","","","","",""],["RB73","Chr. V common","","GGCCATCGAGCAAAATCAAGATAA","","130","","","","","","","",""]];
+
+let priGroup = "*", priQuery = "";
+
+const priItems = () => primers.filter(p => p.kind !== "seed");
+function priGroups(){
+  const g = priItems().map(p => (p.gene || "").trim()).filter(Boolean);
+  return [...new Set(g)].sort((a,b)=>a.localeCompare(b));
+}
+/* Lower case marks the overhang on a Gibson or a tail; it still anneals, so
+ * everything that is a base counts. */
+const priBases = s => String(s || "").toUpperCase().replace(/[^ACGT]/g, "");
+function priStats(seq){
+  const b = priBases(seq);
+  if (!b) return null;
+  const gc = (b.match(/[GC]/g) || []).length;
+  const at = b.length - gc;
+  const tm = b.length < 14 ? 2*at + 4*gc
+                           : 64.9 + 41*(gc - 16.4)/b.length;
+  return {n: b.length, gc: Math.round(100*gc/b.length), tm: Math.round(tm*10)/10};
+}
+function priLine(p){
+  const s = priStats(p.seq);
+  const bits = [];
+  if (s) bits.push(s.n + " nt", s.gc + "% GC", "Tm ≈ " + s.tm + "°C");
+  if (p.allele) bits.push(p.allele);
+  if (p.wt && p.wt !== "-") bits.push("WT " + p.wt);
+  if (p.mut && p.mut !== "-") bits.push("mut " + p.mut);
+  if (p.renz) bits.push(p.renz);
+  if (p.dream) bits.push("DreamTaq " + p.dream + "°C");
+  if (p.phus) bits.push("Phusion " + p.phus + "°C");
+  if (p.box) bits.push("box " + p.box);
+  if (p.by) bits.push(p.by);
+  return bits.join(" · ");
+}
+
+/* The sheet the primers came from is the record; this brings it over once,
+ * and leaves a marker so it never lands twice. */
+function seedPrimers(){
+  if (!Array.isArray(primers)) return;
+  if (primers.some(p => p.kind === "seed") || priItems().length) return;
+  save("primers", "seed-v1", {kind:"seed", at: Date.now()});
+  PRIMER_SEED.forEach((row, i) => {
+    const d = {kind:"primer", added: Date.now() + i};
+    PRIMER_COLS.forEach((k, j) => { if (row[j]) d[k] = row[j]; });
+    save("primers", uuid(), d);
+  });
+}
+
+function paintPrimers(){
+  if (!$("priDlg")) return;
+  const items = priItems();
+  const groups = priGroups();
+  const loose = items.filter(p => !(p.gene || "").trim()).length;
+
+  const bar = $("priGroups"); bar.textContent = "";
+  const chip = (label, key, n) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "p";
+    if (priGroup === key)
+      b.style.cssText = "border-color:var(--accent);background:var(--accent-soft)";
+    b.append(document.createTextNode(label));
+    const c = document.createElement("span"); c.textContent = n; b.append(c);
+    b.onclick = () => { priGroup = key; paintPrimers(); };
+    bar.append(b);
+  };
+  chip("Everything", "*", items.length);
+  groups.forEach(g => chip(g, g, items.filter(p => (p.gene||"").trim() === g).length));
+  if (loose) chip("No target", "", loose);
+
+  const q = priQuery.trim().toLowerCase();
+  let shown = items;
+  if (q){
+    shown = items.filter(p => [p.name, p.gene, p.allele, p.seq, p.note, p.src, p.box]
+      .filter(Boolean).join(" ").toLowerCase().includes(q));
+  } else if (priGroup !== "*"){
+    shown = items.filter(p => (p.gene || "").trim() === priGroup);
+  }
+  shown = shown.slice().sort((a,b)=>(a.added||0)-(b.added||0));
+
+  $("priCount").textContent = shown.length === items.length
+    ? items.length + (items.length === 1 ? " primer" : " primers")
+    : shown.length + " of " + items.length;
+
+  const list = $("priList"); list.textContent = "";
+  if (!shown.length){
+    const s = document.createElement("span");
+    s.className = "none";
+    s.textContent = items.length
+      ? "Nothing here. Try another target, or clear the search."
+      : "No primers yet — add the first one.";
+    list.append(s);
+    return;
+  }
+  shown.forEach(p => list.append(priRow(p)));
+}
+
+function priRow(p){
+  const row = document.createElement("div");
+  row.className = "pz";
+
+  const nm = document.createElement("div");
+  nm.className = "nm";
+  nm.append(document.createTextNode(p.name || "—"));
+  if (p.gene){
+    const g = document.createElement("span");
+    g.textContent = p.gene;
+    nm.append(g);
+  }
+  row.append(nm);
+
+  const mid = document.createElement("div"); mid.className = "mid";
+  const sq = document.createElement("button");
+  sq.type = "button"; sq.className = "sq";
+  sq.textContent = p.seq || "—";
+  sq.title = "Copy the sequence";
+  sq.onclick = async () => {
+    if (!p.seq) return;
+    try {
+      await navigator.clipboard.writeText(p.seq);
+      toast((p.name || "Sequence") + " copied.");
+    } catch(e){
+      alertish("Clipboard blocked — open the primer and copy it from the box.");
+    }
+  };
+  mid.append(sq);
+
+  const line = priLine(p);
+  if (line){
+    const m = document.createElement("span");
+    m.className = "meta"; m.textContent = line;
+    mid.append(m);
+  }
+  const tail = [p.note, p.src].filter(Boolean).join(" — ");
+  const nt = document.createElement("span");
+  nt.className = "nt";
+  nt.textContent = tail || "";
+  if (tail) mid.append(nt);
+  row.append(mid);
+
+  const side = document.createElement("div"); side.className = "side";
+  const ed = document.createElement("button");
+  ed.type = "button"; ed.className = "x"; ed.textContent = "✎";
+  ed.title = "Edit this primer";
+  ed.onclick = () => openPrimer(p);
+  const del = document.createElement("button");
+  del.type = "button"; del.className = "x del"; del.textContent = "×";
+  del.title = "Remove this primer";
+  del.onclick = () => {
+    const {id, ...snap} = p;
+    remove("primers", p.id);
+    toast((p.name || "Primer") + " removed", "Undo",
+      () => save("primers", p.id, snap));
+  };
+  side.append(ed, del);
+  row.append(side);
+  return row;
+}
+
+/* One window for adding and for editing: empty means a new one. */
+let priCtx = null;
+const PRI_FIELDS = ["name","gene","seq","allele","box","wt","mut","renz",
+                    "dream","phus","by","note","src"];
+function priShowStats(){
+  const s = priStats($("pf_seq").value);
+  $("priStats").textContent = s
+    ? s.n + " nt · " + s.gc + "% GC · Tm ≈ " + s.tm + "°C" : "";
+}
+function openPrimer(p){
+  priCtx = p || null;
+  $("priEditTitle").textContent = p ? (p.name || "Primer") : "New primer";
+  PRI_FIELDS.forEach(k => { $("pf_" + k).value = (p && p[k]) || ""; });
+  priShowStats();
+  $("priEdit").showModal();
+  setTimeout(()=>$("pf_" + (p ? "seq" : "name")).focus(), 40);
+}
+function savePrimer(){
+  const d = {kind:"primer"};
+  PRI_FIELDS.forEach(k => { d[k] = $("pf_" + k).value.trim(); });
+  if (!d.name && !d.seq){ alertish("A name or a sequence, at least."); return false; }
+  if (priCtx){
+    patch("primers", priCtx.id, d);
+  } else {
+    d.added = Date.now();
+    save("primers", uuid(), d);
+    if (d.gene && priGroup !== "*") priGroup = d.gene;
+  }
+  priCtx = null;
+  return true;
+}
+
+$("priBtn").onclick = () => {
+  seedPrimers();
+  priQuery = ""; $("priSearch").value = "";
+  paintPrimers();
+  $("priDlg").showModal();
+};
+$("priSearch").addEventListener("input", () => {
+  priQuery = $("priSearch").value; paintPrimers();
+});
+$("priNew").onclick = () => openPrimer(null);
+$("pf_seq").addEventListener("input", priShowStats);
+$("priSave").onclick = () => { if (savePrimer()) $("priEdit").close("save"); };
+$("priEdit").addEventListener("close", () => { priCtx = null; paintPrimers(); });
+$("priCopyAll").onclick = async () => {
+  const head = ["Name","Gene","Allele","Sequence","Length","GC%","Tm","WT","Mutant",
+                "Enzyme","DreamTaq Ta","Phusion Ta","Box","By","For","Source"];
+  const rows = priItems().map(p => {
+    const s = priStats(p.seq) || {n:"", gc:"", tm:""};
+    return [p.name, p.gene, p.allele, p.seq, s.n, s.gc, s.tm, p.wt, p.mut,
+            p.renz, p.dream, p.phus, p.box, p.by, p.note, p.src]
+      .map(v => String(v == null ? "" : v).replace(/[\t\n]/g, " "));
+  });
+  try {
+    await navigator.clipboard.writeText([head.join("\t"),
+      ...rows.map(r=>r.join("\t"))].join("\n"));
+    toast(rows.length + " primers copied — paste straight into a sheet.");
+  } catch(e){
+    alertish("Clipboard blocked.");
+  }
+};
+
 /* -------------------------------------------------------------- chrome */
 /* The quick box used to be hard-wired to today, which left no way at all to
    jot a track-less task for another day — a track's tasks have the grid, but
@@ -4727,6 +5045,7 @@ function openMoreMenu(node){
     b.onclick = () => { closePop(); target.click(); };
     pop.append(b);
   };
+  row("Primers…", "priBtn");
   row("Full record…", "recBtn");
   row("Copy as TSV", "exportBtn");
   row("Back up to a file", "backupBtn");
