@@ -58,6 +58,14 @@
   .btn .fdot.wait{background:var(--stale)}
   .btn.loud{border-color:var(--accent);color:var(--accent)}
   #moreBtn{padding:6px 10px;letter-spacing:1px;line-height:1}
+  /* Not everyone wants company while they work. One switch turns the whole
+     menagerie off — worms, mould and all — and it is remembered. */
+  .wormtog{padding:5px 8px;line-height:0;color:var(--accent);border-radius:999px}
+  .wormtog:hover{border-color:var(--accent)}
+  .wormtog.off{color:var(--faint);opacity:.65}
+  .wormtog.off svg{opacity:.8}
+  .noworms .crit,.noworms .fung{display:none!important}
+  .noworms #cellTitle{padding-right:0}
 
   header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
   h1{font-size:20px;margin:0;letter-spacing:-.01em}
@@ -696,6 +704,16 @@
     <button class="btn" id="papBtn">Papers</button>
     <button class="btn" id="fileBtn">Save to a file…</button>
     <button class="btn" id="moreBtn" title="Everything else">···</button>
+    <button class="btn sm wormtog" id="wormBtn" aria-pressed="true"
+      title="Worms on or off">
+      <svg viewBox="0 0 26 14" width="26" height="14" aria-hidden="true">
+        <path d="M2 11.5 C 6 13.5 9.5 11.5 12.5 8.5" fill="none"
+          stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
+        <circle cx="18" cy="6" r="5.2" fill="currentColor"/>
+        <circle cx="16.3" cy="4.8" r="1" fill="var(--panel)"/>
+        <circle cx="19.9" cy="4.8" r="1" fill="var(--panel)"/>
+      </svg>
+    </button>
     <!-- still here, still wired up, just reached through the ⋯ menu now -->
     <span class="hide">
       <button class="btn" id="recBtn">Full record</button>
@@ -4718,6 +4736,28 @@ function openMoreMenu(node){
   placePop(node);
 }
 $("moreBtn").onclick = ev => { ev.stopPropagation(); openMoreMenu($("moreBtn")); };
+
+/* The whole menagerie, on a switch. Off is off everywhere: the five worms,
+ * the predator on the idle count, the shy one in the day window and the
+ * mould in the closed view. */
+let wormsOn = true;
+try { wormsOn = localStorage.getItem("board-worms") !== "off"; } catch(e){}
+function paintWorms(){
+  document.documentElement.classList.toggle("noworms", !wormsOn);
+  const b = $("wormBtn");
+  if (!b) return;
+  b.classList.toggle("off", !wormsOn);
+  b.setAttribute("aria-pressed", String(wormsOn));
+  b.title = wormsOn ? "Worms are on — click for a quiet board"
+                    : "Worms are off — click to bring them back";
+}
+$("wormBtn").onclick = () => {
+  wormsOn = !wormsOn;
+  try { localStorage.setItem("board-worms", wormsOn ? "on" : "off"); } catch(e){}
+  paintWorms();
+  toast(wormsOn ? "The worms are back." : "Worms off. The board is yours alone.");
+};
+paintWorms();
 
 $("span").textContent = "experiments × days, saved as you type";
 boot();
