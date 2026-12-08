@@ -311,6 +311,7 @@
     opacity:0;transform:translateY(13px) scale(.92);transform-origin:90% 100%;
     transition:opacity .18s ease,transform .26s cubic-bezier(.2,1.5,.4,1)}
   .crit-host:hover .crit{opacity:1;transform:none}
+  .crit.gone{display:none}
   /* The idle count is a narrow tile, and an absolute child is measured
      against it — so let this one be as wide as it needs and hang off the
      side rather than wrapping its line into a column. */
@@ -2836,6 +2837,9 @@ function closedOnly(){
 function sleepN(){
   return lanes.filter(l=>boardOf(l)===curBoard && laneState(l)==="sleep").length;
 }
+/* Filtered down to the closed tracks, the board has nothing alive on it:
+   the worker has no business there, and the mould has the corner to itself. */
+const NOBODY = {hide:true};
 const QUIET_SLEEP = {sp:"sp-quiet", face:"sleepy", who:"C. japonica", lines:[
   "Ah. The parked ones. My people.",
   "Nothing happening here. Perfect.",
@@ -2856,7 +2860,8 @@ const CRITS = {
      bottom of the board, and unlike the rest of them it is on your side. */
   board: {box:"boardPane", sp:"sp-work", who:"C. brenneri", low:true,
     fung: true, fungWhen: closedOnly,
-    view: () => sleepOnly() ? (sleepN() > 2 ? QUIET_PRED : QUIET_SLEEP) : null,
+    view: () => sleepOnly() ? (sleepN() > 2 ? QUIET_PRED : QUIET_SLEEP)
+      : closedOnly() ? NOBODY : null,
     pick: n => n===0?0 : n<=3?1 : n<=7?2 : 3,
     face: b => ["keen","keen","glad","proud"][b],
     lines: [
@@ -2977,11 +2982,15 @@ function critWho(k){
 function critSay(k){
   const c = critEl[k]; if (!c) return;
   const p = critWho(k);
-  c.className = "crit " + p.sp + (p.face ? " " + p.face : "")
-    + (CRITS[k].low ? " low" : "");
-  c.querySelector(".crit-who").textContent = p.who;
-  c.querySelector(".crit-line").textContent =
-    p.lines[Math.floor(Math.random()*p.lines.length)];
+  if (p.hide){
+    c.className = "crit gone";
+  } else {
+    c.className = "crit " + p.sp + (p.face ? " " + p.face : "")
+      + (CRITS[k].low ? " low" : "");
+    c.querySelector(".crit-who").textContent = p.who;
+    c.querySelector(".crit-line").textContent =
+      p.lines[Math.floor(Math.random()*p.lines.length)];
+  }
   const f = $("fung-"+k);
   if (f){
     const on = CRITS[k].fungWhen ? CRITS[k].fungWhen() : p.face === "sleepy";
