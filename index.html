@@ -358,7 +358,7 @@
      While the quiet worm sleeps, a little mould takes the corner of the
      box for itself. It only shows up in the sleeping view: once the
      predator turns up, it has bigger problems. */
-  .fung{position:absolute;left:5px;bottom:-11px;z-index:6;pointer-events:none;
+  .fung{position:absolute;left:calc(var(--lane) + 10px);bottom:1px;z-index:6;pointer-events:none;
     display:flex;align-items:flex-end;gap:4px;opacity:0;
     transform:translateY(9px) scale(.88);transform-origin:10% 100%;
     transition:opacity .2s ease,transform .3s cubic-bezier(.2,1.5,.4,1)}
@@ -2698,10 +2698,36 @@ const FUNG_LINES = [
   "Shh. He's asleep. I'm the one you should worry about."
 ];
 
+/* The board can be filtered down to the sleeping tracks alone. That view is
+ * a different place: nothing is running, nobody is watching, and the two
+ * nematodes who live off neglect move in — with the mould in the corner. */
+function sleepOnly(){
+  return !!showSet.sleep && !showSet[""] && !showSet.closed;
+}
+function sleepN(){
+  return lanes.filter(l=>boardOf(l)===curBoard && laneState(l)==="sleep").length;
+}
+const QUIET_SLEEP = {sp:"sp-quiet", face:"sleepy", who:"C. japonica", lines:[
+  "Ah. The parked ones. My people.",
+  "Nothing happening here. Perfect.",
+  "Wake me if one of them moves.",
+  "This is the restful tab, isn't it.",
+  "I live here now."
+]};
+const QUIET_PRED = {sp:"sp-pred", face:"pred", who:"Pristionchus pacificus", lines:[
+  "All of them asleep, and no one around. How convenient.",
+  "You parked these and walked away. I noticed.",
+  "Sleeping tracks don't struggle.",
+  "Three or more, unattended. That's a buffet.",
+  "Wake one up. I dare you."
+]};
+
 const CRITS = {
   /* The fifth one doesn't sit in a sidebar box at all: it hangs off the
      bottom of the board, and unlike the rest of them it is on your side. */
   board: {box:"boardPane", sp:"sp-work", who:"C. brenneri", low:true,
+    fung: true, fungWhen: sleepOnly,
+    view: () => sleepOnly() ? (sleepN() > 2 ? QUIET_PRED : QUIET_SLEEP) : null,
     pick: n => n===0?0 : n<=3?1 : n<=7?2 : 3,
     face: b => ["keen","keen","glad","proud"][b],
     lines: [
@@ -2777,7 +2803,6 @@ const CRITS = {
   stalled: {box:"stalledBox", sp:"sp-quiet", who:"C. japonica",
     pick: n => n<=1?0 : n===2?1 : 2,
     face: () => "sleepy",
-    fung: true,
     lines: [
       ["Something's gathering dust.",
        "One track's gone quiet. Not naming names."],
@@ -2816,6 +2841,8 @@ const critN = {};
 const critRoll = {};
 function critWho(k){
   const d = CRITS[k], b = d.pick(critN[k]||0);
+  const v = d.view && d.view();
+  if (v) return v;
   if (d.alt && d.alt.at(b)) return d.alt;
   if (d.cameo && critRoll[k]) return d.cameo;
   return {sp:d.sp, face:d.face(b), who:d.who, lines:d.lines[b]};
@@ -2830,7 +2857,7 @@ function critSay(k){
     p.lines[Math.floor(Math.random()*p.lines.length)];
   const f = $("fung-"+k);
   if (f){
-    const on = p.face === "sleepy";
+    const on = CRITS[k].fungWhen ? CRITS[k].fungWhen() : p.face === "sleepy";
     f.className = "fung" + (on ? " on" : "");
     if (on) f.querySelector(".fung-line").textContent =
       FUNG_LINES[Math.floor(Math.random()*FUNG_LINES.length)];
@@ -2838,7 +2865,8 @@ function critSay(k){
 }
 const critBandWas = {};
 function critSet(k, n){
-  const b = CRITS[k].pick(n);
+  const b = CRITS[k].pick(n)
+    + (sleepOnly() ? "|sleep" + Math.min(sleepN(), 3) : "");
   critN[k] = n;
   const c = $("crit-"+k); if (!c) return;
   if (critBandWas[k] !== b){
