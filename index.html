@@ -354,10 +354,9 @@
   .crit.wow .cw-brow.l{transform:translateY(-3px) rotate(10deg)}
   .crit.wow .cw-brow.r{transform:translateY(-3px) rotate(-10deg)}
   .crit.wow .cw-tail{animation-duration:.42s}
-  /* Nobody has touched these tracks in days, and something has noticed.
-     While the quiet worm sleeps, a little mould takes the corner of the
-     box for itself. It only shows up in the sleeping view: once the
-     predator turns up, it has bigger problems. */
+  /* Filter the board down to the closed tracks alone and nothing in it is
+     alive any more — so a little mould takes the bottom corner of the grid
+     for itself, and is ruder about it than any of the worms. */
   .fung{position:absolute;left:calc(var(--lane) + 10px);bottom:1px;z-index:6;pointer-events:none;
     display:flex;align-items:flex-end;gap:4px;opacity:0;
     transform:translateY(9px) scale(.88);transform-origin:10% 100%;
@@ -2689,20 +2688,28 @@ const FUNG_SVG = '<svg viewBox="0 0 32 22" width="36" height="25">'
 /* It is not a nematode and it does not pretend to be polite. */
 const FUNG_LINES = [
   "Lovely and damp back here. Thanks.",
+  "Decomposition is a kind of progress.",
   "I only grow where nobody looks.",
   "Your neglect, my medium.",
   "Something on this project had to grow.",
   "Give it a week and I'll have a colony.",
   "Contamination is such an ugly word. I prefer tenant.",
   "Don't clean this corner. We have an arrangement.",
-  "Shh. He's asleep. I'm the one you should worry about."
+  "Finished with these, are you? Good. They're mine now.",
+  "Closed. Such a nice word for abandoned.",
+  "Nobody opens this tab twice."
 ];
 
 /* The board can be filtered down to the sleeping tracks alone. That view is
  * a different place: nothing is running, nobody is watching, and the two
- * nematodes who live off neglect move in — with the mould in the corner. */
+ * nematodes who live off neglect move in. Filter it down to the closed
+ * tracks instead and nothing is left alive at all, which is where the
+ * mould sets up. */
 function sleepOnly(){
   return !!showSet.sleep && !showSet[""] && !showSet.closed;
+}
+function closedOnly(){
+  return !!showSet.closed && !showSet[""] && !showSet.sleep;
 }
 function sleepN(){
   return lanes.filter(l=>boardOf(l)===curBoard && laneState(l)==="sleep").length;
@@ -2726,7 +2733,7 @@ const CRITS = {
   /* The fifth one doesn't sit in a sidebar box at all: it hangs off the
      bottom of the board, and unlike the rest of them it is on your side. */
   board: {box:"boardPane", sp:"sp-work", who:"C. brenneri", low:true,
-    fung: true, fungWhen: sleepOnly,
+    fung: true, fungWhen: closedOnly,
     view: () => sleepOnly() ? (sleepN() > 2 ? QUIET_PRED : QUIET_SLEEP) : null,
     pick: n => n===0?0 : n<=3?1 : n<=7?2 : 3,
     face: b => ["keen","keen","glad","proud"][b],
@@ -2866,7 +2873,8 @@ function critSay(k){
 const critBandWas = {};
 function critSet(k, n){
   const b = CRITS[k].pick(n)
-    + (sleepOnly() ? "|sleep" + Math.min(sleepN(), 3) : "");
+    + (sleepOnly() ? "|sleep" + Math.min(sleepN(), 3) : "")
+    + (closedOnly() ? "|closed" : "");
   critN[k] = n;
   const c = $("crit-"+k); if (!c) return;
   if (critBandWas[k] !== b){
