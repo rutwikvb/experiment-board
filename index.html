@@ -431,6 +431,27 @@
   .crit.lurk .cw-brow.r{transform:translateY(1px) rotate(-16deg)}
   .crit.lurk .cw-tail{animation-duration:3.6s}
   .crit.lurk .crit-say{border-color:var(--stale)}
+  /* The shy one, who lives in the corner of the day you just opened. It
+     comes up from behind the dialog's edge a moment after the window does,
+     greets you, and does not ask for anything. */
+  .crit.shy{right:auto;left:9px;top:-45px;bottom:auto;
+    flex-direction:row-reverse;transform-origin:12% 100%;
+    transform:translateY(22px) scale(.94)}
+  .crit.shy .crit-say{text-align:left;border-radius:9px 9px 9px 2px}
+  .crit.shy .crit-who{text-align:left}
+  .crit-host.peek .crit.shy{opacity:1;transform:none;
+    transition-delay:.55s,.55s}
+  .crit.shy svg{transform:scaleX(-1)}      /* facing back into the window */
+  .crit.sp-shy svg{filter:hue-rotate(-74deg) saturate(.78)}
+  .crit.shy .cw-lid{stroke-width:5;animation:none}
+  .crit.shy .cw-pupil{transform:translate(1.6px,.4px)}
+  .crit.shy .cw-brow.l{transform:translateY(-1px) rotate(-5deg)}
+  .crit.shy .cw-brow.r{transform:translateY(-2px) rotate(2deg)}
+  .crit.shy .cw-mouth{display:none}
+  .crit.shy .cw-grin{display:block}
+  .crit.shy .cw-blush{display:block}
+  .crit.shy .cw-tail{animation-duration:2.6s}
+  .cw-blush{display:none;fill:#e8907f;opacity:.5}
   /* One expression per band, so the face always matches the line.
      With no class at all a worm wears the dry one — half-lidded, one brow
      up — which is the right face for most mild grumbling. */
@@ -807,7 +828,7 @@
 </form></dialog>
 
 <!-- cell editor -->
-<dialog id="cellDlg"><form method="dialog" class="dlg">
+<dialog id="cellDlg"><form method="dialog" class="dlg" id="cellForm">
   <h2 id="cellTitle">Entry</h2>
   <div class="sub" id="cellSub"></div>
   <ul id="cellList"></ul>
@@ -2357,6 +2378,9 @@ function openCell(lane, date){
   $("cellText").value = "";
   paintCellProtocols();
   paintCellPapers();
+  critSay("cell");
+  const form = $("cellForm");
+  if (form) form.classList.add("peek");
   $("cellDlg").showModal();
   setTimeout(()=>$("cellText").focus(), 40);
 }
@@ -2390,6 +2414,12 @@ function paintCellProtocols(){
     bar.append(b);
   });
 }
+
+/* It only comes out once per opening, so the class goes off on the way out. */
+$("cellDlg").addEventListener("close", ()=>{
+  const form = $("cellForm");
+  if (form) form.classList.remove("peek");
+});
 
 $("cellDlg").addEventListener("close", ()=>{
   const dlg = $("cellDlg");
@@ -2793,6 +2823,8 @@ const CRIT_SVG = '<div class="crit-say">'
   + '<path class="cw-brow r" d="M54.6 8.6 L61.4 6.6"/>'
   + '<path class="cw-mouth" d="M47.4 23.6 L56.4 24.8"/>'
   + '<path class="cw-grin" d="M46.8 22.4 q5.2 4.6 10.4 0"/>'
+  + '<ellipse class="cw-blush" cx="44.4" cy="21.4" rx="3.1" ry="1.9"/>'
+  + '<ellipse class="cw-blush" cx="59.6" cy="21.4" rx="3.1" ry="1.9"/>'
   + '<path class="cw-jaw" d="M45.2 21 q6.8 8.4 13.6 0 z"/>'
   + '<path class="cw-fang" d="M47.6 21.6 l1.9 3.9 l1.9 -3.9 z"/>'
   + '<path class="cw-fang" d="M52.6 21.6 l1.9 4.3 l1.9 -4.3 z"/>'
@@ -2960,6 +2992,21 @@ const CRITS = {
        "Nobody would miss them. You would, later.",
        "Log something. I'm not asking."]
     ]},
+  /* Not on the board at all: this one waits in the corner of the window you
+     open to write a day down, and only ever says hello. */
+  cell: {box:"cellForm", sp:"sp-shy", who:"C. tropicalis",
+    pick: () => 0,
+    face: () => "shy",
+    lines: [[
+      "Oh — hi.",
+      "Hi. Don't mind me.",
+      "I'll just be over here.",
+      "Hello. Sorry. Hello.",
+      "You're doing fine, by the way.",
+      "Writing it down already? Good.",
+      "Hi! …that's all I had.",
+      "I like this part. The writing-down part."
+    ]]},
   /* the sleepy one, who lives with the tracks nobody has touched */
   stalled: {box:"stalledBox", sp:"sp-quiet", who:"C. japonica",
     pick: n => n<=1?0 : n===2?1 : 2,
