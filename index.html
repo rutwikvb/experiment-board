@@ -342,6 +342,47 @@
     color:var(--ink);padding:0;max-width:520px;width:calc(100% - 32px);
     box-shadow:0 20px 60px rgba(0,0,0,.28)}
   dialog::backdrop{background:rgba(0,0,0,.45)}
+  #dayDlg{max-width:640px}
+  /* the clock on a day's heading: faint until you want it, lit once the
+     day has anything on the hour */
+  .hd .planb{position:absolute;top:1px;right:1px;border:0;background:none;
+    color:var(--faint);font-size:11px;line-height:1;padding:1px;cursor:pointer;
+    opacity:0}
+  .hd:hover .planb,.hrow:hover .hd .planb{opacity:.75}
+  .hd .planb.has{opacity:1;color:var(--accent)}
+  .hd .planb:hover{opacity:1;color:var(--accent)}
+  .plan-loose{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+  .chip-t{font-size:11px;border:1px solid var(--line);border-radius:999px;
+    padding:3px 9px;background:var(--sunk);color:var(--ink);cursor:pointer;
+    max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chip-t:hover{border-color:var(--accent)}
+  .chip-t.done{color:var(--faint);text-decoration:line-through}
+  .plan-wrap{max-height:52vh;overflow:auto;border:1px solid var(--line);
+    border-radius:10px;background:var(--sunk);padding:4px 6px 10px}
+  .plan{position:relative}
+  .plan .hr{position:absolute;left:0;right:0;height:0;
+    border-top:1px solid var(--line)}
+  .plan .hr.half{border-top-style:dotted;opacity:.6}
+  .plan .hl{position:absolute;left:0;top:-6px;font-size:9.5px;
+    color:var(--faint);width:44px;text-align:right}
+  .plan-body{position:absolute;left:52px;right:4px;top:0;bottom:0}
+  .blk{position:absolute;border-radius:7px;padding:3px 6px;font-size:11px;
+    line-height:1.25;overflow:hidden;cursor:grab;user-select:none;
+    background:var(--panel);border:1px solid var(--line);
+    box-shadow:inset 3px 0 0 var(--accent)}
+  .blk.hot{box-shadow:inset 3px 0 0 var(--hot);background:var(--hot-wash)}
+  .blk.run{box-shadow:inset 3px 0 0 var(--go);background:var(--go-wash)}
+  .blk.done{opacity:.55;box-shadow:inset 3px 0 0 var(--line)}
+  .blk.done .bt{text-decoration:line-through}
+  .blk.held{cursor:grabbing;z-index:5;box-shadow:0 6px 18px rgba(0,0,0,.2),
+    inset 3px 0 0 var(--accent)}
+  .blk .bw{font-size:9.5px;color:var(--muted);display:block}
+  .blk .bx{position:absolute;top:1px;right:3px;border:0;background:none;
+    color:var(--faint);font-size:11px;cursor:pointer;opacity:0;padding:0}
+  .blk:hover .bx{opacity:1}
+  .blk .grab{position:absolute;left:0;right:0;bottom:0;height:7px;
+    cursor:ns-resize}
+  .blk .grab:hover{background:var(--line)}
   .dlg{padding:18px 20px 20px}
   .dlg h2{font-size:16px;margin:0 0 3px}
   .dlg .sub{margin-bottom:12px}
@@ -680,6 +721,22 @@
     <button class="btn" id="boardDelete" value="delete" type="button">Delete project</button>
     <span class="spacer"></span>
     <button class="btn" value="cancel">Cancel</button>
+  </div>
+</form></dialog>
+
+<!-- the day, hour by hour -->
+<dialog id="dayDlg"><form method="dialog" class="dlg">
+  <h2 id="dayTitle">The day</h2>
+  <div class="sub" id="daySub"></div>
+  <div class="plan-loose" id="planLoose"></div>
+  <div class="plan-wrap"><div class="plan" id="planGrid">
+    <div class="plan-body" id="planBody"></div>
+  </div></div>
+  <div class="foot">
+    <span class="sub" style="margin:0;align-self:center">Drag a block to move
+      it, its lower edge to make it longer.</span>
+    <span class="spacer"></span>
+    <button class="btn pri" value="close">Done</button>
   </div>
 </form></dialog>
 
@@ -1080,7 +1137,8 @@ function byDay(list, out, indent){
       out.push(indent + fullDate(day) + " " + wd(day));
     }
     out.push(indent + "  "
-      + (e.done ? "[x] " : e.run ? "[~] " : "[ ] ") + e.text);
+      + (e.done ? "[x] " : e.run ? "[~] " : "[ ] ")
+      + (e.time ? e.time + "  " : "") + e.text);
     if (e.note) e.note.split("\n").forEach(l=>out.push(indent + "      " + l));
   });
 }
@@ -1147,7 +1205,7 @@ function recordText(){
 const cleanCell = v => String(v==null?"":v).replace(/[\t\r]/g," ")
                                            .replace(/\n/g," / ").trim();
 function recordTsv(){
-  const rows = [["Project","Track","Track status","Mark","Date","Day",
+  const rows = [["Project","Track","Track status","Mark","Date","Day","Time",
                  "Task","Done","Note"].join("\t")];
   for (const bid of boardIds()){
     const nm = boardName(bid);
@@ -1155,13 +1213,13 @@ function recordTsv(){
       const st = laneState(l) ? STATES[laneState(l)].label.toLowerCase()
                : l.complete ? "complete" : "open";
       for (const e of trackRuns(l.id)){
-        rows.push([nm, l.name, st, laneMark(l), e.date, wd(e.date),
+        rows.push([nm, l.name, st, laneMark(l), e.date, wd(e.date), e.time||"",
                    e.text, e.done?"yes":e.run?"ongoing":"no",
                    e.note||""].map(cleanCell).join("\t"));
       }
     }
     for (const e of recordLoose(bid)){
-      rows.push([nm, "(no track)", "", "", e.date, wd(e.date),
+      rows.push([nm, "(no track)", "", "", e.date, wd(e.date), e.time||"",
                  e.text, e.done?"yes":e.run?"ongoing":"no",
                  e.note||""].map(cleanCell).join("\t"));
     }
@@ -1444,6 +1502,7 @@ function paint(){
 
   if (!anchor) anchor = addDays(todayIso(), -(span-7));
   paintTabs(); paintStats(); paintGrid(); paintToday(); paintCarry();
+  if ($("dayDlg").open) paintPlan();
   paintShow();
   paintStalled(); paintSupplies(); fillLanePickers(); paintQuickDate(); stamp();
   const bare = !lanes.length && !entries.length;
@@ -1603,8 +1662,16 @@ function paintGrid(){
   for (const d of days){
     const c = document.createElement("div");
     c.className = "hd"+(isWeekend(d)?" wk":"")+(d===todayIso()?" today":"");
+    c.style.position = "relative";
     const b = document.createElement("b"); b.textContent = d.slice(8,10);
     c.append(b, document.createTextNode(wd(d)));
+    const pb = document.createElement("button");
+    pb.type = "button";
+    pb.className = "planb" + (dayPlanned(d) ? " has" : "");
+    pb.textContent = "\u25F7";
+    pb.title = "Lay this day out by the hour";
+    pb.onclick = ev => { ev.stopPropagation(); openDay(d); };
+    c.append(pb);
     h.append(c);
   }
   grid.append(h);
@@ -1813,6 +1880,7 @@ function taskLi(e, opts){
   x.onclick = async () => {
     const snap = {lane:e.lane, board:e.board, date:e.date, text:e.text,
                   done:!!e.done, note:e.note||"", hot:!!e.hot, run:!!e.run,
+                  time:e.time||"", mins:e.mins||0,
                   created:e.created, updated:e.updated};
     await remove("entries", e.id);
     pushUndo("Deleted “"+e.text.slice(0,40)+(e.text.length>40?"…":"")+"”",
@@ -2122,7 +2190,8 @@ function copySel(){
   const items = selEntries();
   if (!items.length) return 0;
   clip = items.map(e=>({text:e.text, date:e.date, done:!!e.done,
-                        note:e.note||"", hot:!!e.hot}));
+                        note:e.note||"", hot:!!e.hot, run:!!e.run,
+                        time:e.time||"", mins:e.mins||0}));
   clipCut = false;
   keepClip();
   return items.length;
@@ -2142,6 +2211,7 @@ function pasteAt(laneId, date){
       lane: laneId || "", board: curBoard,
       date: addDays(date, dayDiff(base, c.date)),
       text: c.text, done: false, note: c.note || "", hot: !!c.hot,
+      time: c.time || "", mins: c.mins || 0,
       created: Date.now(), updated: Date.now()
     });
     return id;
@@ -2909,7 +2979,8 @@ function placePop(node){
 /* One task, on its way somewhere else. */
 function takeTask(e, isCut){
   clip = [{text:e.text, date:e.date, done:!!e.done,
-           note:e.note||"", hot:!!e.hot, run:!!e.run}];
+           note:e.note||"", hot:!!e.hot, run:!!e.run,
+           time:e.time||"", mins:e.mins||0}];
   clipCut = isCut;
   keepClip();
   if ($("cellDlg").open) $("cellDlg").close(isCut ? "cut" : "copy");
@@ -2920,6 +2991,7 @@ function takeTask(e, isCut){
   }
   const snap = {lane:e.lane, board:e.board, date:e.date, text:e.text,
                 done:!!e.done, note:e.note||"", hot:!!e.hot, run:!!e.run,
+                time:e.time||"", mins:e.mins||0,
                 created:e.created, updated:e.updated};
   const id = e.id;
   Promise.resolve(remove("entries", id)).then(()=>{
@@ -3140,6 +3212,202 @@ $("laneDlg").addEventListener("close", ()=>{
                               state:statePick, archived:false,
                               created:Date.now()});
 });
+
+/* ------------------------------------------------------------ the day
+   Most days are a list and nothing more, so nothing here happens unless
+   you ask for it: the clock on a day's heading opens this, and a task
+   has no time until you put one on it. Everything else on the board
+   carries on treating the day as a day. */
+const PLAN_PX = 46;          // pixels to the hour
+const SNAP = 15;             // minutes a block snaps to
+const DEF_MINS = 60;
+const toMin = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(t||"");
+  return m ? (+m[1])*60 + (+m[2]) : null; };
+function toHhmm(min){
+  min = Math.max(0, Math.min(24*60 - SNAP, Math.round(min)));
+  return String(Math.floor(min/60)).padStart(2,"0") + ":"
+       + String(min%60).padStart(2,"0");
+}
+const blockMins = e => Math.max(SNAP, e.mins || DEF_MINS);
+function dayTasks(date){
+  return entries.filter(e=>e.date===date && onBoard(e) && !laneShut(e.lane))
+    .sort((a,b)=>{
+      const x = toMin(a.time), y = toMin(b.time);
+      if (x === null && y === null) return (a.created||0)-(b.created||0);
+      if (x === null) return 1;
+      if (y === null) return -1;
+      return x - y;
+    });
+}
+const dayPlanned = date => dayTasks(date).some(e=>toMin(e.time)!==null);
+
+function planRange(list){
+  let lo = 8*60, hi = 18*60;
+  list.forEach(e=>{
+    const t = toMin(e.time); if (t === null) return;
+    lo = Math.min(lo, t); hi = Math.max(hi, t + blockMins(e));
+  });
+  lo = Math.floor(lo/60)*60; hi = Math.ceil(hi/60)*60;
+  if (hi - lo < 6*60) hi = lo + 6*60;
+  return {lo, hi};
+}
+/* Two things at once sit side by side rather than on top of each other.
+   Only the run of blocks that actually overlap is narrowed; a quiet
+   afternoon keeps the full width. */
+function packed(list){
+  const xs = list.map(e=>({e, s:toMin(e.time), n:blockMins(e)}))
+                 .filter(x=>x.s !== null)
+                 .sort((a,b)=>a.s-b.s || a.n-b.n);
+  let i = 0;
+  while (i < xs.length){
+    let j = i, end = xs[i].s + xs[i].n;
+    while (j < xs.length && xs[j].s < end){ end = Math.max(end, xs[j].s + xs[j].n); j++; }
+    const group = xs.slice(i, j), cols = [];
+    group.forEach(x=>{
+      let c = cols.findIndex(e2 => e2 <= x.s);
+      if (c < 0){ c = cols.length; cols.push(0); }
+      cols[c] = x.s + x.n; x.col = c;
+    });
+    group.forEach(x=>{ x.of = cols.length; });
+    i = j;
+  }
+  return xs;
+}
+
+let planDate = null, planDrag = null;
+function openDay(date){
+  planDate = date;
+  $("dayTitle").textContent = fromIso(date)
+    .toLocaleDateString("en",{weekday:"long", day:"numeric", month:"long"});
+  paintPlan();
+  $("dayDlg").showModal();
+}
+/* A task with no time goes wherever the day is next free, starting at
+   nine; from there you drag it. */
+function placeTask(e){
+  const taken = dayTasks(planDate).filter(x=>x.id!==e.id && toMin(x.time)!==null)
+    .map(x=>[toMin(x.time), toMin(x.time)+blockMins(x)]);
+  const want = blockMins(e);
+  let at = 9*60;
+  for (let guard=0; guard<48; guard++){
+    const clash = taken.find(([a,b]) => at < b && a < at + want);
+    if (!clash) break;
+    at = clash[1];
+  }
+  patch("entries", e.id, {time: toHhmm(at), mins: want, updated: Date.now()});
+}
+function paintPlan(){
+  if (!planDate) return;
+  const date = planDate;
+  const all = dayTasks(date);
+  const loose = all.filter(e=>toMin(e.time) === null);
+  const set = all.length - loose.length;
+  $("daySub").textContent = !all.length
+    ? "Nothing on this day yet."
+    : set + " of " + all.length + " task" + (all.length===1?"":"s") + " on the clock"
+      + (loose.length ? " \u00b7 click one below to place it" : "");
+
+  const lw = $("planLoose"); lw.textContent = "";
+  loose.forEach(e=>{
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip-t" + (e.done ? " done" : "");
+    chip.textContent = e.text;
+    chip.title = (e.lane ? laneName(e.lane) + " \u2014 " : "") + "put this on the clock";
+    chip.style.backgroundImage = tintStyle(laneTint(e.lane), 4);
+    chip.onclick = () => placeTask(e);
+    lw.append(chip);
+  });
+  lw.classList.toggle("hide", !loose.length);
+
+  const g = $("planGrid"), body = $("planBody");
+  [...g.querySelectorAll(".hr")].forEach(x=>x.remove());
+  body.textContent = "";
+  const {lo, hi} = planRange(all);
+  g.style.height = ((hi - lo)/60*PLAN_PX + 10) + "px";
+  for (let m = lo; m <= hi; m += 30){
+    const r = document.createElement("div");
+    r.className = "hr" + (m % 60 ? " half" : "");
+    r.style.top = ((m - lo)/60*PLAN_PX + 5) + "px";
+    if (!(m % 60)){
+      const lab = document.createElement("span");
+      lab.className = "hl"; lab.textContent = toHhmm(m);
+      r.append(lab);
+    }
+    g.append(r);
+  }
+  packed(all).forEach(x=>{
+    const e = x.e;
+    const b = document.createElement("div");
+    b.className = "blk" + (e.done?" done":"") + (e.hot?" hot":"") + (e.run?" run":"");
+    b.style.top = ((x.s - lo)/60*PLAN_PX + 5) + "px";
+    b.style.height = Math.max(20, x.n/60*PLAN_PX - 3) + "px";
+    b.style.left = (x.col * 100 / x.of) + "%";
+    b.style.width = "calc(" + (100 / x.of) + "% - 4px)";
+    if (!e.hot && !e.run && !e.done && e.lane)
+      b.style.backgroundImage = tintStyle(laneTint(e.lane), 3);
+    const t = document.createElement("div");
+    t.className = "bt"; t.textContent = e.text;
+    const w = document.createElement("span");
+    w.className = "bw";
+    w.textContent = toHhmm(x.s) + "\u2013" + toHhmm(x.s + x.n)
+                  + (e.lane ? " \u00b7 " + laneName(e.lane) : "");
+    b.append(t, w);
+    const bx = document.createElement("button");
+    bx.type = "button"; bx.className = "bx"; bx.textContent = "\u2715";
+    bx.title = "Take it off the clock";
+    bx.onmousedown = ev => ev.stopPropagation();
+    bx.onclick = ev => { ev.stopPropagation();
+      patch("entries", e.id, {time:"", updated:Date.now()}); };
+    const grab = document.createElement("div");
+    grab.className = "grab"; grab.title = "Drag to change how long it takes";
+    grab.onmousedown = ev => startPlanDrag(ev, b, x, lo, true);
+    b.onmousedown = ev => startPlanDrag(ev, b, x, lo, false);
+    b.append(bx, grab);
+    body.append(b);
+  });
+}
+/* Moving and stretching are the same gesture with a different sum, so
+   they share one handler. Nothing is written until the mouse comes up. */
+function startPlanDrag(ev, node, x, lo, sizing){
+  if (ev.button !== 0) return;
+  ev.preventDefault(); ev.stopPropagation();
+  planDrag = {node, x, lo, sizing, y:ev.clientY, s:x.s, n:x.n, moved:false};
+  node.classList.add("held");
+  document.addEventListener("mousemove", onPlanMove, true);
+  document.addEventListener("mouseup", endPlanDrag, true);
+}
+function onPlanMove(ev){
+  const d = planDrag; if (!d) return;
+  const by = (ev.clientY - d.y) / PLAN_PX * 60;
+  if (!d.moved && Math.abs(ev.clientY - d.y) < 3) return;
+  d.moved = true;
+  if (d.sizing){
+    d.n = Math.max(SNAP, Math.round((d.x.n + by)/SNAP)*SNAP);
+    d.node.style.height = Math.max(20, d.n/60*PLAN_PX - 3) + "px";
+  } else {
+    d.s = Math.max(0, Math.min(24*60 - d.n,
+                   Math.round((d.x.s + by)/SNAP)*SNAP));
+    d.node.style.top = ((d.s - d.lo)/60*PLAN_PX + 5) + "px";
+  }
+  const w = d.node.querySelector(".bw");
+  if (w) w.textContent = toHhmm(d.s) + "\u2013" + toHhmm(d.s + d.n)
+                       + (d.x.e.lane ? " \u00b7 " + laneName(d.x.e.lane) : "");
+}
+function endPlanDrag(){
+  document.removeEventListener("mousemove", onPlanMove, true);
+  document.removeEventListener("mouseup", endPlanDrag, true);
+  const d = planDrag; planDrag = null;
+  if (!d) return;
+  d.node.classList.remove("held");
+  if (!d.moved) return;
+  const was = {time:d.x.e.time || "", mins:d.x.e.mins || DEF_MINS};
+  patch("entries", d.x.e.id, {time:toHhmm(d.s), mins:d.n, updated:Date.now()});
+  pushUndo("Moved \u201c"+d.x.e.text.slice(0,28)+(d.x.e.text.length>28?"\u2026":"")+"\u201d"
+           + " to " + toHhmm(d.s),
+           () => patch("entries", d.x.e.id, was));
+}
+window.addEventListener("blur", ()=>{ if (planDrag) endPlanDrag(); });
 
 /* ----------------------------------------------------------- protocols */
 let selTpl = null;   // id of the protocol being edited
