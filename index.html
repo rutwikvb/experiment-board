@@ -657,6 +657,28 @@
    * setting a PCR up, and the sequence a click away from the clipboard */
   #priDlg{max-width:980px}
   #priGroups{max-height:88px;overflow:auto;align-content:flex-start}
+  #priPaste{max-width:900px}
+  #ppText{width:100%;min-height:150px;padding:9px 10px;border:1px solid var(--line);
+    border-radius:8px;background:var(--sunk);color:var(--ink);font-size:12px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;line-height:1.45;
+    resize:vertical;white-space:pre;overflow-wrap:normal;overflow-x:auto}
+  .ppmap{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 4px}
+  .ppmap .c{font-size:11px;border:1px solid var(--line);border-radius:999px;
+    padding:3px 9px;color:var(--faint);background:var(--sunk);white-space:nowrap}
+  .ppmap .c b{color:var(--ink);font-weight:600}
+  .ppmap .c.no{opacity:.55;text-decoration:line-through}
+  .pprev{max-height:200px;overflow:auto;border:1px solid var(--line);
+    border-radius:8px;margin-top:6px}
+  .pprev table{border-collapse:collapse;width:100%;font-size:11.5px}
+  .pprev th{position:sticky;top:0;background:var(--panel);color:var(--faint);
+    text-align:left;font-weight:500;padding:6px 8px;border-bottom:1px solid var(--line);
+    white-space:nowrap}
+  .pprev td{padding:5px 8px;border-bottom:1px solid var(--line);color:var(--ink);
+    vertical-align:top}
+  .pprev td.sq{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    word-break:break-all;max-width:300px}
+  .pprev tr.bad td{color:var(--faint)}
+  .pprev .none{padding:12px;color:var(--faint);font-size:12.5px;display:block}
   .pris{max-height:min(52vh,460px);overflow:auto;border:1px solid var(--line);
     border-radius:8px;margin-bottom:10px}
   .pris .pz{display:flex;gap:10px;align-items:flex-start;padding:8px 10px}
@@ -1166,6 +1188,7 @@
   <div class="papbar">
     <input id="priSearch" placeholder="Name, gene, sequence, note…">
     <button class="btn sm pri" id="priNew" type="button">+ Primer</button>
+    <button class="btn sm" id="priPasteBtn" type="button">Paste a list</button>
     <button class="btn sm" id="priCopyAll" type="button">Copy as TSV</button>
   </div>
   <div class="pris" id="priList"></div>
@@ -1173,6 +1196,26 @@
     <span class="sub" id="priCount"></span>
     <span class="spacer"></span>
     <button class="btn" value="cancel">Close</button>
+  </div>
+</form></dialog>
+
+<!-- a block of rows straight out of the sheet, read into the same shape -->
+<dialog id="priPaste"><form method="dialog" class="dlg">
+  <h2>Paste a list of primers</h2>
+  <div class="sub">Copy the rows out of your primer sheet — headers and all, or
+    none — and paste them here. Tabs, commas or a couple of spaces all work. The
+    columns are matched by their headers; with no headers it reads them in the
+    sheet's own order: gene, allele, name, sequence, box, WT, mutant, enzyme,
+    made by, last used by, DreamTaq, Phusion, comments.</div>
+  <textarea id="ppText" spellcheck="false" style="margin-top:10px"
+    placeholder="Gene&#9;Allele&#9;Primer name&#9;Sequence&#9;Box #&#9;WT amplicon size&#9;…"></textarea>
+  <div class="ppmap" id="ppMap"></div>
+  <div class="pprev" id="ppPrev"></div>
+  <div class="foot">
+    <span class="sub" id="ppCount"></span>
+    <span class="spacer"></span>
+    <button class="btn pri" id="ppAdd" value="save" type="button">Add them</button>
+    <button class="btn" value="cancel">Cancel</button>
   </div>
 </form></dialog>
 
@@ -1190,6 +1233,7 @@
     <div><label>DreamTaq Ta</label><input id="pf_dream"></div>
     <div><label>Phusion Ta</label><input id="pf_phus"></div>
     <div><label>Made by</label><input id="pf_by"></div>
+    <div><label>Last used by</label><input id="pf_last"></div>
     <div class="all"><label>What it is for</label><input id="pf_note"></div>
     <div class="all"><label>Source / reference</label><input id="pf_src"></div>
   </div>
@@ -4718,6 +4762,7 @@ function priLine(p){
   if (p.phus) bits.push("Phusion " + p.phus + "°C");
   if (p.box) bits.push("box " + p.box);
   if (p.by) bits.push(p.by);
+  if (p.last) bits.push("last used by " + p.last);
   return bits.join(" · ");
 }
 
@@ -4848,7 +4893,7 @@ function priRow(p){
 /* One window for adding and for editing: empty means a new one. */
 let priCtx = null;
 const PRI_FIELDS = ["name","gene","seq","allele","box","wt","mut","renz",
-                    "dream","phus","by","note","src"];
+                    "dream","phus","by","last","note","src"];
 function priShowStats(){
   const s = priStats($("pf_seq").value);
   $("priStats").textContent = s
@@ -4890,6 +4935,204 @@ $("priNew").onclick = () => openPrimer(null);
 $("pf_seq").addEventListener("input", priShowStats);
 $("priSave").onclick = () => { if (savePrimer()) $("priEdit").close("save"); };
 $("priEdit").addEventListener("close", () => { priCtx = null; paintPrimers(); });
+/* ------------------------------------------------ a list, pasted whole */
+/* Nobody wants to type thirty primers into a form one at a time. A block of
+ * rows out of the sheet is read here: the headers say which column is which,
+ * and with no headers the sheet's own order is assumed. Nothing is written
+ * until the preview below looks right. */
+const PRI_HEAD = [
+  ["name",  /^(primer)?(name|id)$|^primername$|^oligo(name)?$/],
+  ["seq",   /^(primer)?seq|sequence|^oligo$|^5.*3$/],
+  ["gene",  /^gene|target|locus/],
+  ["allele",/^allele|^strain/],
+  ["box",   /^box|freezer|location|position|rack/],
+  ["wt",    /^wt|wildtype|^wtamplicon/],
+  ["mut",   /^mut|mutant/],
+  ["renz",  /^(restriction)?enzyme|^re$|digest/],
+  ["dream", /dreamtaq|^dream/],
+  ["phus",  /phusion|^phus/],
+  ["last",  /lastused|^last/],
+  ["by",    /createdby|^madeby|^by$|^author|^who/],
+  ["note",  /comment|note|purpose|descript|^for$|^what/],
+  ["src",   /source|^ref|reference|origin/]
+];
+/* The order the sheet itself keeps, used when no header row is pasted. */
+const PRI_ORDER = ["gene","allele","name","seq","box","wt","mut","renz","by",
+                   "last","dream","phus","note","src"];
+const normHead = h => String(h||"").toLowerCase().replace(/[^a-z0-9]/g, "");
+const looksLikeSeq = v => {
+  const s = String(v||"").trim();
+  return s.length >= 12 && /^[acgtunryswkmbdhv\s]+$/i.test(s);
+};
+
+function splitRow(line, delim){
+  if (delim !== ",") return line.split(delim).map(c => c.trim());
+  const out = []; let cur = "", q = false;
+  for (let i = 0; i < line.length; i++){
+    const ch = line[i];
+    if (ch === '"'){ 
+      if (q && line[i+1] === '"'){ cur += '"'; i++; } else q = !q;
+    } else if (ch === "," && !q){ out.push(cur); cur = ""; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out.map(c => c.trim());
+}
+
+/* Reads the pasted block. Returns the column map it settled on and the rows
+ * it made of it, good ones and bad ones together, so the preview can show
+ * what will be skipped. */
+function readPastedPrimers(text){
+  const lines = String(text || "").split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length) return {cols:[], rows:[], delim:""};
+  const tabbed = lines.filter(l => l.includes("\t")).length;
+  const commad = lines.filter(l => l.includes(",")).length;
+  const delim = tabbed ? "\t" : (commad > lines.length/2 ? "," : /\s{2,}/);
+  let grid = lines.map(l => splitRow(l, delim));
+  /* the sheet keeps an empty first column; drop it if every row has one */
+  while (grid.length && grid.every(r => r.length > 1 && !r[0])) 
+    grid = grid.map(r => r.slice(1));
+  const width = Math.max(...grid.map(r => r.length));
+
+  /* a header row names at least two columns we know and holds no sequence */
+  let cols = null;
+  const first = grid[0].map(normHead);
+  const guess = first.map(h => {
+    for (const [k, re] of PRI_HEAD) if (h && re.test(h)) return k;
+    return null;
+  });
+  const named = guess.filter(Boolean);
+  if (new Set(named).size >= 2 && !grid[0].some(looksLikeSeq)){
+    cols = guess; grid = grid.slice(1);
+  } else if (width >= 4){
+    cols = PRI_ORDER.slice(0, width);
+  } else {
+    /* two or three loose columns: find the sequence, the rest is the name */
+    const si = grid[0].findIndex(looksLikeSeq);
+    cols = new Array(width).fill(null);
+    if (si >= 0){
+      cols[si] = "seq";
+      const ni = si === 0 ? 1 : 0;
+      if (width > 1) cols[ni] = "name";
+      if (width > 2) cols[3 - si - ni] = "gene";
+    } else {
+      cols[0] = "name"; if (width > 1) cols[1] = "seq";
+    }
+  }
+  /* a column of pure sequence that nothing claimed is the sequence */
+  if (!cols.includes("seq")){
+    for (let i = 0; i < width; i++){
+      if (grid.some(r => looksLikeSeq(r[i]))){ cols[i] = "seq"; break; }
+    }
+  }
+
+  const rows = grid.map(r => {
+    const d = {};
+    cols.forEach((k, i) => { if (k && r[i]) d[k] = r[i].trim(); });
+    /* a sequence that landed in the wrong column still gets found */
+    if (!d.seq){
+      const s = r.find(looksLikeSeq);
+      if (s) d.seq = s.trim();
+    }
+    if (d.seq) d.seq = d.seq.replace(/\s+/g, "");
+    d.__ok = !!(d.seq && priBases(d.seq).length >= 10);
+    return d;
+  }).filter(d => Object.keys(d).length > 1);
+  return {cols, rows, delim};
+}
+
+let ppRead = {cols:[], rows:[]};
+function paintPaste(){
+  ppRead = readPastedPrimers($("ppText").value);
+  const {cols, rows} = ppRead;
+  const good = rows.filter(r => r.__ok);
+
+  const LABEL = {name:"Name", seq:"Sequence", gene:"Gene", allele:"Allele",
+    box:"Box", wt:"WT", mut:"Mutant", renz:"Enzyme", dream:"DreamTaq",
+    phus:"Phusion", by:"Made by", last:"Last used", note:"What for",
+    src:"Source"};
+  const map = $("ppMap"); map.textContent = "";
+  cols.forEach((k, i) => {
+    const c = document.createElement("span");
+    c.className = "c" + (k ? "" : " no");
+    c.append(document.createTextNode("col " + (i+1) + " → "));
+    const b = document.createElement("b");
+    b.textContent = k ? LABEL[k] : "ignored";
+    c.append(b);
+    map.append(c);
+  });
+
+  const prev = $("ppPrev"); prev.textContent = "";
+  if (!rows.length){
+    const s = document.createElement("span");
+    s.className = "none";
+    s.textContent = "Paste the rows above and they will be laid out here first.";
+    prev.append(s);
+    $("ppCount").textContent = "";
+    $("ppAdd").disabled = true;
+    return;
+  }
+  const shown = [...new Set(["name","seq",...cols.filter(Boolean)])]
+    .filter(k => k && rows.some(r => r[k]));
+  const t = document.createElement("table");
+  const hr = document.createElement("tr");
+  shown.forEach(k => {
+    const th = document.createElement("th"); th.textContent = LABEL[k] || k;
+    hr.append(th);
+  });
+  t.append(hr);
+  rows.slice(0, 40).forEach(r => {
+    const tr = document.createElement("tr");
+    if (!r.__ok) tr.className = "bad";
+    shown.forEach(k => {
+      const td = document.createElement("td");
+      if (k === "seq") td.className = "sq";
+      td.textContent = r[k] || "";
+      tr.append(td);
+    });
+    t.append(tr);
+  });
+  prev.append(t);
+
+  const bad = rows.length - good.length;
+  $("ppCount").textContent = good.length
+    + (good.length === 1 ? " primer" : " primers")
+    + (bad ? " · " + bad + " with no sequence, skipped" : "")
+    + (rows.length > 40 ? " · first 40 shown" : "");
+  $("ppAdd").disabled = !good.length;
+}
+
+$("priPasteBtn").onclick = () => {
+  $("ppText").value = "";
+  paintPaste();
+  $("priPaste").showModal();
+  setTimeout(()=>$("ppText").focus(), 40);
+};
+$("ppText").addEventListener("input", paintPaste);
+$("ppText").addEventListener("paste", () => setTimeout(paintPaste, 0));
+$("ppAdd").onclick = () => {
+  const good = ppRead.rows.filter(r => r.__ok);
+  if (!good.length) return;
+  /* whatever target is open is the one being worked on, so rows that name no
+   * gene of their own join it */
+  const here = priGroup !== "*" && priGroup ? priGroup : "";
+  const ids = [];
+  good.forEach((r, i) => {
+    const d = {kind:"primer", added: Date.now() + i};
+    PRI_ORDER.forEach(k => { if (r[k]) d[k] = r[k]; });
+    if (!d.gene && here) d.gene = here;
+    const id = uuid();
+    ids.push(id);
+    save("primers", id, d);
+  });
+  if (here && !good.every(r => !r.gene || r.gene === here)) priGroup = "*";
+  priQuery = ""; $("priSearch").value = "";
+  $("priPaste").close("save");
+  paintPrimers();
+  toast(ids.length + (ids.length === 1 ? " primer added" : " primers added"),
+    "Undo", () => { ids.forEach(id => remove("primers", id)); paintPrimers(); });
+};
+
 $("priCopyAll").onclick = async () => {
   const head = ["Name","Gene","Allele","Sequence","Length","GC%","Tm","WT","Mutant",
                 "Enzyme","DreamTaq Ta","Phusion Ta","Box","By","For","Source"];
