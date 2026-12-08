@@ -1383,6 +1383,15 @@ const STATES = {
                 + "left out of the task pickers."}
 };
 const laneState = l => (l && STATES[l.state]) ? l.state : "";
+/* Closing a track is saying you are finished with it, so its tasks stop
+   turning up in the day's list and the unfinished pile whatever dates
+   they are still carrying. They are not deleted — open the track again,
+   or tick "closed" above the board, and they are all still there. */
+function laneShut(id){
+  if (!id) return false;
+  const l = lanes.find(x=>x.id===id);
+  return !!l && laneState(l) === "closed";
+}
 
 let showSet = {"":true, sleep:false, closed:false};
 try {
@@ -1494,8 +1503,9 @@ function paintStats(){
   const mine = lanes.filter(l=>boardOf(l)===curBoard && laneState(l)==="");
   const st = mine.map(l=>laneStatus(l.id));
   const open = entries.filter(e=>!e.done && e.date<=todayIso() && onBoard(e)
-                                 && !laneDone(e.lane)).length;
-  const today = entries.filter(e=>e.date===todayIso() && onBoard(e)).length;
+                                 && !laneDone(e.lane) && !laneShut(e.lane)).length;
+  const today = entries.filter(e=>e.date===todayIso() && onBoard(e)
+                                  && !laneShut(e.lane)).length;
   $("stats").innerHTML =
       stat(mine.length, "parallel tracks")
     + stat(st.filter(s=>s.status==="active").length, "touched in "+WARM+" days")
@@ -1898,7 +1908,7 @@ function paintToday(){
   $("todayDate").textContent = short(t)+" "+wd(t);
   const list = $("todayList");
   list.textContent = "";
-  const mine = entries.filter(e=>e.date===t && onBoard(e))
+  const mine = entries.filter(e=>e.date===t && onBoard(e) && !laneShut(e.lane))
     .sort((a,b)=>(a.done?1:0)-(b.done?1:0) || (a.created||0)-(b.created||0));
   if (!mine.length){
     const li = document.createElement("li");
@@ -1912,7 +1922,7 @@ function paintToday(){
 function paintCarry(){
   const t = todayIso();
   const old = entries.filter(e=>!e.done && e.date<t && onBoard(e)
-                               && !laneDone(e.lane))
+                               && !laneDone(e.lane) && !laneShut(e.lane))
     .sort((a,b)=>a.date.localeCompare(b.date));
   $("carryBox").classList.toggle("hide", !old.length);
   $("carryCount").textContent = old.length ? old.length+" open" : "";
