@@ -776,6 +776,28 @@
     line-height:1;padding:3px 5px;border-radius:6px;cursor:pointer}
   .pritab .x:hover{background:var(--accent-soft);color:var(--accent)}
   .pritab .x.del:hover{background:var(--stale);color:#fff}
+  /* picking out rows, columns and blocks, the way a spreadsheet does */
+  .pritab th.rn,.pritab td.rn{position:sticky;left:0;z-index:3;background:var(--sunk);
+    color:var(--faint);text-align:right;font-size:10.5px;padding:5px 7px;width:30px;
+    user-select:none;cursor:pointer;border-right:1px solid var(--line);
+    font-variant-numeric:tabular-nums}
+  .pritab th.rn{z-index:4}
+  .pritab th .lab{cursor:pointer}
+  .pritab th .ar{opacity:.35;font-size:9px;margin-left:4px;border:0;padding:1px 3px;
+    background:transparent;color:inherit;border-radius:4px;cursor:pointer;line-height:1}
+  .pritab th .ar:hover{opacity:1;background:var(--accent-soft);color:var(--accent)}
+  .pritab th .ar.on{opacity:1;color:var(--accent)}
+  .pritab tbody tr td.sel{background:color-mix(in srgb,var(--accent) 17%,transparent)}
+  .pritab tbody tr.rsel td.rn{background:var(--accent);color:var(--panel)}
+  .pritab th.csel{background:var(--accent);color:var(--panel)}
+  .pritab th.csel .ar{color:var(--panel)}
+  .pris.dragging{user-select:none}
+  .pris.dragging input{pointer-events:none}
+  .sheetbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 0;
+    padding:7px 10px;border:1px solid var(--accent);border-radius:9px;
+    background:var(--accent-soft)}
+  .sheetbar .what{font-size:12px;color:var(--accent);font-weight:600}
+  .sheetbar[hidden]{display:none}
   .pris .none{display:block;padding:14px 12px;color:var(--faint);font-size:12.5px}
   .prigrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
   .prigrid label{display:block;font-size:11.5px;color:var(--faint);margin-bottom:3px}
@@ -1292,7 +1314,9 @@
   <h2>Primers</h2>
   <div class="sub">Everything in the boxes, grouped by what it is for. Type
     straight into the table — it saves as you go. Length, GC and Tm are worked out
-    from the sequence; click a heading to sort.</div>
+    from the sequence. Click a row number for the whole row, a heading for the
+    whole column, or drag across cells; shift-click takes in everything between.
+    The small arrow beside a heading sorts by it.</div>
   <div class="field">
     <label>Targets</label>
     <div class="protobar" id="priGroups"></div>
@@ -1302,6 +1326,14 @@
     <button class="btn sm pri" id="priNew" type="button">+ Primer</button>
     <button class="btn sm" id="priPasteBtn" type="button">Paste a list</button>
     <button class="btn sm" id="priCopyAll" type="button">Copy as TSV</button>
+  </div>
+  <div class="sheetbar" id="priSelBar" hidden>
+    <span class="what" id="priSelWhat"></span>
+    <span class="spacer"></span>
+    <button class="btn sm" id="priSelCopy" type="button">Copy</button>
+    <button class="btn sm" id="priSelClear" type="button">Clear cells</button>
+    <button class="btn sm" id="priSelDel" type="button">Remove</button>
+    <button class="btn sm" id="priSelNone" type="button">Deselect</button>
   </div>
   <div class="pris" id="priList"></div>
   <div class="foot">
@@ -1958,6 +1990,19 @@ async function doUndo(){
 function toast(msg, btnLabel, onClick, bad){
   const el = $("toast"), b = $("toastBtn");
   if (!el) return;
+  /* a modal window sits in the browser's top layer, above everything on the
+   * page, so a toast left on the body would be behind it — and its Undo
+   * unclickable. It rides inside whichever window is open instead. */
+  const open = [...document.querySelectorAll("dialog[open]")];
+  const host = open[open.length - 1] || document.body;
+  if (el.parentNode !== host){
+    host.append(el);
+    if (host !== document.body)
+      host.addEventListener("close", () => {
+        el.classList.remove("on");
+        document.body.append(el);
+      }, {once:true});
+  }
   $("toastMsg").textContent = msg;
   el.classList.toggle("bad", !!bad);
   if (btnLabel){
@@ -4970,6 +5015,7 @@ function paintPrimers(){
     ? items.length + (items.length === 1 ? " primer" : " primers")
     : shown.length + " of " + items.length;
 
+  priShown = shown;
   const list = $("priList"); list.textContent = "";
   if (!shown.length){
     const s = document.createElement("span");
@@ -4978,9 +5024,12 @@ function paintPrimers(){
       ? "Nothing here. Try another target, or clear the search."
       : "No primers yet — add the first one.";
     list.append(s);
+    priSel = null;
+    priPaintSel();
     return;
   }
   list.append(priTable(shown));
+  priPaintSel();
 }
 
 /* ------------------------------------------------ the list, as a sheet */
@@ -5033,36 +5082,53 @@ function priTable(shown){
   tab.className = "pritab";
   tab.id = "priTab";
   const hr = document.createElement("tr");
-  const head = (key, label) => {
+  /* the corner takes the whole sheet */
+  const corner = document.createElement("th");
+  corner.className = "rn";
+  corner.title = "Select everything";
+  hr.append(corner);
+  const head = (key, label, c) => {
     const th = document.createElement("th");
-    th.append(document.createTextNode(label));
-    if (priSort === key){
-      const ar = document.createElement("span");
-      ar.className = "ar";
-      ar.textContent = priDesc ? "\u25bc" : "\u25b2";
-      th.append(ar);
-    }
-    th.onclick = () => {
+    th.dataset.c = c;
+    th.title = "Select the " + label + " column";
+    const lab = document.createElement("span");
+    lab.className = "lab";
+    lab.textContent = label;
+    th.append(lab);
+    const ar = document.createElement("button");
+    ar.type = "button";
+    ar.className = "ar" + (priSort === key ? " on" : "");
+    ar.textContent = priSort === key ? (priDesc ? "\u25bc" : "\u25b2") : "\u21c5";
+    ar.title = "Sort by " + label;
+    ar.onmousedown = ev => ev.stopPropagation();
+    ar.onclick = ev => {
+      ev.preventDefault(); ev.stopPropagation();
       if (priSort === key) priDesc = !priDesc;
       else { priSort = key; priDesc = false; }
       paintPrimers();
     };
+    th.append(ar);
     hr.append(th);
   };
-  PRI_TABLE.forEach(c => head(c[0], c[1]));
-  PRI_CALC.forEach(c => head(c[0], c[1]));
+  PRI_TABLE.forEach((c, i) => head(c[0], c[1], i));
+  PRI_CALC.forEach((c, i) => head(c[0], c[1], PRI_TABLE.length + i));
   hr.append(document.createElement("th"));
   const thead = document.createElement("thead");
   thead.append(hr);
   tab.append(thead);
   const tb = document.createElement("tbody");
-  shown.forEach(p => tb.append(priRow(p)));
+  shown.forEach((p, r) => tb.append(priRow(p, r)));
   tab.append(tb);
   return tab;
 }
 
-function priRow(p){
+function priRow(p, rIdx){
   const row = document.createElement("tr");
+  const rn = document.createElement("td");
+  rn.className = "rn";
+  rn.textContent = (rIdx || 0) + 1;
+  rn.title = "Select this row";
+  row.append(rn);
   const calc = {};
   const redraw = () => {
     const s = priStats(p.seq) || {};
@@ -5071,10 +5137,11 @@ function priRow(p){
     });
   };
 
-  PRI_TABLE.forEach(col => {
+  PRI_TABLE.forEach((col, cIdx) => {
     const key = col[0];
     const td = document.createElement("td");
     td.className = col[2];
+    td.dataset.r = rIdx || 0; td.dataset.c = cIdx;
     const inp = document.createElement("input");
     inp.className = "ci";
     inp.value = p[key] || "";
@@ -5099,9 +5166,10 @@ function priRow(p){
     row.append(td);
   });
 
-  PRI_CALC.forEach(c => {
+  PRI_CALC.forEach((c, i) => {
     const td = document.createElement("td");
     td.className = "num";
+    td.dataset.r = rIdx || 0; td.dataset.c = PRI_TABLE.length + i;
     calc[c[0]] = td;
     row.append(td);
   });
@@ -5135,6 +5203,260 @@ function priRow(p){
   row.append(act);
   return row;
 }
+
+/* ---------------------------------------------- rows, columns and blocks */
+/* The table is a sheet, so it is picked over like one: a row number takes the
+ * row, a heading takes the column, the corner takes everything, and dragging
+ * or shift-clicking takes a block. What is picked can be copied as
+ * tab-separated text, emptied, or removed outright — each with an Undo. */
+let priShown = [], priSel = null, priDrag = null;
+
+const PRI_NCOL = () => PRI_TABLE.length + PRI_CALC.length;
+
+function priSelNorm(){
+  if (!priSel) return null;
+  const rows = priShown.length;
+  if (!rows) return null;
+  const r0 = Math.max(0, Math.min(priSel.r0, priSel.r1));
+  const r1 = Math.min(rows - 1, Math.max(priSel.r0, priSel.r1));
+  if (r1 < r0) return null;
+  return {r0: r0, r1: r1,
+          c0: Math.max(0, Math.min(priSel.c0, priSel.c1)),
+          c1: Math.min(PRI_NCOL() - 1, Math.max(priSel.c0, priSel.c1))};
+}
+function priCellEl(r, c){
+  const t = $("priTab");
+  return t && t.querySelector('tbody td[data-r="' + r + '"][data-c="' + c + '"]');
+}
+function priPaintSel(){
+  const n = priSelNorm();
+  const t = $("priTab");
+  if (t){
+    t.querySelectorAll("tbody tr").forEach((tr, r) => {
+      const inRow = !!n && r >= n.r0 && r <= n.r1;
+      tr.classList.toggle("rsel", inRow);
+      tr.querySelectorAll("td[data-c]").forEach(td => {
+        const c = +td.dataset.c;
+        td.classList.toggle("sel", inRow && c >= n.c0 && c <= n.c1);
+      });
+    });
+    t.querySelectorAll("thead th[data-c]").forEach(th => {
+      const c = +th.dataset.c;
+      th.classList.toggle("csel", !!n && c >= n.c0 && c <= n.c1);
+    });
+  }
+  const bar = $("priSelBar");
+  if (!bar) return;
+  if (!n){ bar.hidden = true; return; }
+  bar.hidden = false;
+  const rows = n.r1 - n.r0 + 1, cols = n.c1 - n.c0 + 1;
+  $("priSelWhat").textContent =
+    rows + (rows === 1 ? " row" : " rows") + " \u00d7 " +
+    cols + (cols === 1 ? " column" : " columns");
+  const whole = n.c0 === 0 && n.c1 === PRI_NCOL() - 1;
+  $("priSelDel").hidden = !whole;
+  $("priSelDel").textContent = "Remove " + rows + (rows === 1 ? " primer" : " primers");
+}
+function priSetSel(r0, c0, r1, c1){
+  priSel = {r0:r0, c0:c0, r1:r1, c1:c1};
+  priPaintSel();
+}
+function priFocusCell(r, c){
+  const td = priCellEl(r, Math.min(c, PRI_TABLE.length - 1));
+  const i = td && td.querySelector("input");
+  if (i) i.focus();
+}
+function priSelText(){
+  const n = priSelNorm();
+  if (!n) return "";
+  const out = [];
+  for (let r = n.r0; r <= n.r1; r++){
+    const row = [];
+    for (let c = n.c0; c <= n.c1; c++){
+      const td = priCellEl(r, c);
+      const i = td && td.querySelector("input");
+      row.push(i ? i.value : (td ? td.textContent : ""));
+    }
+    out.push(row.join("\t"));
+  }
+  return out.join("\n");
+}
+function priSelWide(){
+  const n = priSelNorm();
+  return !!n && (n.r0 !== n.r1 || n.c0 !== n.c1);
+}
+function priSelClearCells(){
+  const n = priSelNorm();
+  if (!n) return;
+  const back = [];
+  for (let r = n.r0; r <= n.r1; r++){
+    const p = priShown[r];
+    if (!p) continue;
+    const empty = {}, was = {};
+    for (let c = n.c0; c <= Math.min(n.c1, PRI_TABLE.length - 1); c++){
+      const k = PRI_TABLE[c][0];
+      if (p[k]){ was[k] = p[k]; empty[k] = ""; }
+    }
+    if (Object.keys(empty).length){
+      back.push([p.id, was]);
+      patch("primers", p.id, empty);
+    }
+  }
+  if (!back.length) return;
+  toast("Cleared " + back.length + (back.length === 1 ? " row" : " rows"), "Undo",
+    () => { back.forEach(e => patch("primers", e[0], e[1])); paintPrimers(); });
+  paintPrimers();
+}
+function priSelRemove(){
+  const n = priSelNorm();
+  if (!n) return;
+  const gone = [];
+  for (let r = n.r0; r <= n.r1; r++){
+    const p = priShown[r];
+    if (!p) continue;
+    const snap = Object.assign({}, p);
+    delete snap.id;
+    gone.push([p.id, snap]);
+  }
+  if (!gone.length) return;
+  gone.forEach(e => remove("primers", e[0]));
+  priSel = null;
+  toast(gone.length + (gone.length === 1 ? " primer removed" : " primers removed"),
+    "Undo", () => { gone.forEach(e => save("primers", e[0], e[1])); paintPrimers(); });
+  paintPrimers();
+}
+
+$("priList").addEventListener("mousedown", ev => {
+  const rn = ev.target.closest("td.rn");
+  if (rn){
+    ev.preventDefault();
+    const r = [...rn.parentNode.parentNode.children].indexOf(rn.parentNode);
+    const last = PRI_NCOL() - 1;
+    if (ev.shiftKey && priSel) priSetSel(priSel.r0, 0, r, last);
+    else priSetSel(r, 0, r, last);
+    priFocusCell(r, 0);
+    priDrag = "row";
+    $("priList").classList.add("dragging");
+    return;
+  }
+  const corner = ev.target.closest("th.rn");
+  if (corner){
+    ev.preventDefault();
+    priSetSel(0, 0, priShown.length - 1, PRI_NCOL() - 1);
+    priFocusCell(0, 0);
+    return;
+  }
+  const th = ev.target.closest("th[data-c]");
+  if (th){
+    ev.preventDefault();
+    const c = +th.dataset.c, last = priShown.length - 1;
+    if (ev.shiftKey && priSel) priSetSel(0, priSel.c0, last, c);
+    else priSetSel(0, c, last, c);
+    priFocusCell(0, c);
+    priDrag = "col";
+    $("priList").classList.add("dragging");
+    return;
+  }
+  const td = ev.target.closest("td[data-c]");
+  if (!td) return;
+  const r = +td.dataset.r, c = +td.dataset.c;
+  if (ev.shiftKey){
+    ev.preventDefault();
+    if (priSel) priSetSel(priSel.r0, priSel.c0, r, c);
+    else priSetSel(r, c, r, c);
+    return;
+  }
+  priSetSel(r, c, r, c);
+  priDrag = "cell";
+});
+$("priList").addEventListener("mouseover", ev => {
+  if (!priDrag || !priSel) return;
+  if (priDrag === "row"){
+    const rn = ev.target.closest("td.rn");
+    if (!rn) return;
+    const r = [...rn.parentNode.parentNode.children].indexOf(rn.parentNode);
+    priSetSel(priSel.r0, 0, r, PRI_NCOL() - 1);
+    return;
+  }
+  if (priDrag === "col"){
+    const th = ev.target.closest("th[data-c]");
+    if (!th) return;
+    priSetSel(0, priSel.c0, priShown.length - 1, +th.dataset.c);
+    return;
+  }
+  const td = ev.target.closest("td[data-c]");
+  if (!td) return;
+  const r = +td.dataset.r, c = +td.dataset.c;
+  if (r !== priSel.r0 || c !== priSel.c0)
+    $("priList").classList.add("dragging");
+  priSetSel(priSel.r0, priSel.c0, r, c);
+});
+document.addEventListener("mouseup", () => {
+  if (!priDrag) return;
+  priDrag = null;
+  $("priList").classList.remove("dragging");
+});
+$("priDlg").addEventListener("copy", ev => {
+  const t = $("priTab");
+  if (!t || !t.contains(ev.target) || !priSelWide()) return;
+  ev.preventDefault();
+  ev.clipboardData.setData("text/plain", priSelText());
+});
+$("priDlg").addEventListener("keydown", ev => {
+  const t = $("priTab");
+  if (!t || !t.contains(ev.target)) return;
+  const n = priSelNorm();
+  if (ev.key === "Escape" && n){
+    ev.preventDefault(); ev.stopPropagation();
+    priSel = null; priPaintSel();
+    return;
+  }
+  if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "a" && priSelWide()){
+    ev.preventDefault();
+    priSetSel(0, 0, priShown.length - 1, PRI_NCOL() - 1);
+    return;
+  }
+  if ((ev.key === "Delete" || ev.key === "Backspace") && priSelWide()){
+    ev.preventDefault();
+    priSelClearCells();
+    return;
+  }
+  if (ev.shiftKey && /^Arrow(Up|Down|Left|Right)$/.test(ev.key) && n){
+    ev.preventDefault();
+    const s = priSel;
+    if (ev.key === "ArrowDown") s.r1 = Math.min(priShown.length - 1, s.r1 + 1);
+    else if (ev.key === "ArrowUp") s.r1 = Math.max(0, s.r1 - 1);
+    else if (ev.key === "ArrowRight") s.c1 = Math.min(PRI_NCOL() - 1, s.c1 + 1);
+    else s.c1 = Math.max(0, s.c1 - 1);
+    priPaintSel();
+    return;
+  }
+  const td = ev.target.closest && ev.target.closest("td[data-c]");
+  if (!td) return;
+  const r = +td.dataset.r, c = +td.dataset.c;
+  let to = null;
+  if (ev.key === "ArrowDown" && r + 1 < priShown.length) to = [r + 1, c];
+  else if (ev.key === "ArrowUp" && r) to = [r - 1, c];
+  if (to){
+    ev.preventDefault();
+    priSetSel(to[0], to[1], to[0], to[1]);
+    priFocusCell(to[0], to[1]);
+  }
+});
+$("priSelNone").onclick = () => { priSel = null; priPaintSel(); };
+$("priSelClear").onclick = priSelClearCells;
+$("priSelDel").onclick = priSelRemove;
+$("priSelCopy").onclick = async () => {
+  const text = priSelText();
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("Copied.");
+  } catch(e){
+    alertish("Clipboard blocked — press " +
+      (navigator.platform.indexOf("Mac") === 0 ? "\u2318C" : "Ctrl+C") + " instead.");
+  }
+};
 
 /* One window for adding and for editing: empty means a new one. */
 let priCtx = null;
