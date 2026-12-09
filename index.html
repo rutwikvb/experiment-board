@@ -658,6 +658,36 @@
   #priDlg{max-width:980px}
   #priGroups{max-height:88px;overflow:auto;align-content:flex-start}
   #priPaste{max-width:900px}
+  /* the shelf of sites: the ones open in a tab all day anyway */
+  #tlDlg{max-width:860px}
+  .tlwrap{max-height:min(54vh,470px);overflow:auto;margin-bottom:10px}
+  .tlgrp{font-size:11px;letter-spacing:.08em;text-transform:uppercase;
+    color:var(--faint);margin:12px 2px 6px}
+  .tlgrp:first-child{margin-top:2px}
+  .tls{display:grid;grid-template-columns:repeat(auto-fill,minmax(216px,1fr));gap:7px}
+  .tl{position:relative;display:flex;gap:9px;align-items:flex-start;
+    padding:9px 10px;border:1px solid var(--line);border-radius:10px;
+    background:var(--sunk);text-decoration:none;color:var(--ink);min-width:0}
+  .tl:hover{border-color:var(--accent);background:var(--accent-soft)}
+  .tl .fav{flex:none;width:18px;height:18px;border-radius:4px;margin-top:1px;
+    object-fit:contain;background:var(--panel)}
+  .tl .ltr{flex:none;width:18px;height:18px;border-radius:4px;margin-top:1px;
+    display:flex;align-items:center;justify-content:center;font-size:10.5px;
+    font-weight:600;color:var(--panel);background:var(--accent)}
+  .tl .mid{flex:1;min-width:0}
+  .tl .nm{display:block;font-size:12.5px;font-weight:600;line-height:1.3;
+    word-break:break-word}
+  .tl .ho{display:block;font-size:11px;color:var(--faint);margin-top:1px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tl .nt{display:block;font-size:11.5px;color:var(--faint);margin-top:3px;
+    line-height:1.35}
+  .tl .side{position:absolute;top:5px;right:5px;display:none;gap:2px}
+  .tl:hover .side{display:flex}
+  .tl .x{border:0;background:var(--panel);color:var(--faint);font-size:12px;
+    line-height:1;padding:3px 5px;border-radius:6px;cursor:pointer}
+  .tl .x:hover{background:var(--accent);color:var(--panel)}
+  .tl .x.del:hover{background:var(--stale);color:#fff}
+  .tls .none{display:block;padding:14px 2px;color:var(--faint);font-size:12.5px}
   #ppText{width:100%;min-height:150px;padding:9px 10px;border:1px solid var(--line);
     border-radius:8px;background:var(--sunk);color:var(--ink);font-size:12px;
     font-family:ui-monospace,SFMono-Regular,Menlo,monospace;line-height:1.45;
@@ -783,6 +813,7 @@
       <button class="btn" id="restoreBtn">Restore</button>
       <input type="file" id="restoreFile" accept="application/json,.json">
       <button class="btn" id="priBtn">Primers</button>
+      <button class="btn" id="tlBtn">Tools</button>
       <button class="btn" id="themeBtn">Dark / light</button>
     </span>
   </header>
@@ -1199,6 +1230,45 @@
   </div>
 </form></dialog>
 
+<!-- the shelf: links to the sites a day's work actually runs through -->
+<dialog id="tlDlg"><form method="dialog" class="dlg">
+  <h2>Tools</h2>
+  <div class="sub">The sites you keep open anyway — calculators, benches,
+    databases. Paste a link and it finds its own name; drop it in a shelf to
+    keep like with like. Shared across projects.</div>
+  <div class="papbar" style="margin-top:10px">
+    <input id="tlAdd" placeholder="Paste a link — https://tmcalculator.neb.com">
+    <button class="btn sm pri" id="tlAddBtn" type="button">Add</button>
+  </div>
+  <div class="papbar">
+    <input id="tlSearch" placeholder="Search the shelves…">
+    <button class="btn sm" id="tlReseed" type="button">Add the usual suspects</button>
+  </div>
+  <div class="tlwrap" id="tlList"></div>
+  <div class="foot">
+    <span class="sub" id="tlCount"></span>
+    <span class="spacer"></span>
+    <button class="btn" value="cancel">Close</button>
+  </div>
+</form></dialog>
+
+<dialog id="tlEdit"><form method="dialog" class="dlg">
+  <h2 id="tlEditTitle">Tool</h2>
+  <div class="prigrid" style="margin-top:10px">
+    <div class="wide"><label>Name</label><input id="tf_name"></div>
+    <div class="wide"><label>Shelf</label><input id="tf_group"
+      placeholder="PCR &amp; primers" list="tlShelves"></div>
+    <div class="all"><label>Link</label><input id="tf_url"></div>
+    <div class="all"><label>What you use it for</label><input id="tf_note"></div>
+  </div>
+  <datalist id="tlShelves"></datalist>
+  <div class="foot">
+    <span class="spacer"></span>
+    <button class="btn pri" id="tlSave" value="save" type="button">Save</button>
+    <button class="btn" value="cancel">Cancel</button>
+  </div>
+</form></dialog>
+
 <!-- a block of rows straight out of the sheet, read into the same shape -->
 <dialog id="priPaste"><form method="dialog" class="dlg">
   <h2>Paste a list of primers</h2>
@@ -1253,7 +1323,7 @@
 const WARM = 3, STALE = 8;
 let db = null, uid = null;
 let lanes = [], entries = [], templates = [], boards = [], supplies = [],
-    papers = [], primers = [];
+    papers = [], primers = [], tools = [];
 let curBoard = null;        // id of the project tab in view
 let anchor = null;          // leftmost day shown on the board
 let span = 21;              // days across
@@ -1333,7 +1403,7 @@ function laneStatus(id){
    or using another browser means starting over. */
 const KEY = "experiment-board-v1";
 let bank = {boards:{}, lanes:{}, entries:{}, templates:{}, supplies:{},
-            papers:{}, primers:{}};
+            papers:{}, primers:{}, tools:{}};
 
 function load(){
   let raw = null;
@@ -1341,7 +1411,7 @@ function load(){
   if (raw){
     try {
       const parsed = JSON.parse(raw);
-      for (const c of ["boards","lanes","entries","templates","supplies","papers","primers"])
+      for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools"])
         bank[c] = parsed[c] || {};
     } catch(e){ console.error("Saved data could not be read", e); }
   }
@@ -1375,12 +1445,14 @@ function refresh(){
   supplies = list("supplies");
   papers = list("papers");
   primers = list("primers");
+  tools = list("tools");
   ready = {boards:true, lanes:true, entries:true};
   paint();
   fillTemplateList();
   if ($("cellDlg") && $("cellDlg").open){ paintCellProtocols(); paintCellPapers(); }
   if ($("papDlg") && $("papDlg").open) paintPapers();
   if ($("priDlg") && $("priDlg").open) paintPrimers();
+  if ($("tlDlg") && $("tlDlg").open) paintTools();
 }
 
 async function boot(){ load(); await restoreFileLink(); }
@@ -1493,7 +1565,7 @@ async function reconnectFile(){
   const text = await (await fileHandle.getFile()).text();
   try {
     const parsed = JSON.parse(text);
-    for (const c of ["boards","lanes","entries","templates","supplies","papers","primers"])
+    for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools"])
       bank[c] = parsed[c] || {};
     persist(); refresh();
   } catch(e){}
@@ -1512,7 +1584,7 @@ async function restoreFileLink(){
   if (state === "granted"){
     try {
       const parsed = JSON.parse(await (await h.getFile()).text());
-      for (const c of ["boards","lanes","entries","templates","supplies","papers","primers"])
+      for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools"])
         bank[c] = parsed[c] || {};
       persist(); refresh();
     } catch(e){}
@@ -1761,7 +1833,7 @@ async function importAll(file){
     "Replace");
   if (!ok) return;
   const before = JSON.parse(JSON.stringify(bank));
-  for (const c of ["boards","lanes","entries","templates","supplies","papers","primers"]) bank[c] = parsed[c] || {};
+  for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools"]) bank[c] = parsed[c] || {};
   persist(); refresh();
   pushUndo("Restored a backup", async () => { bank = before; persist(); refresh(); });
 }
@@ -5151,6 +5223,240 @@ $("priCopyAll").onclick = async () => {
   }
 };
 
+/* ----------------------------------------------------------- the shelf */
+/* Half of a day's work happens on six or seven websites. They live here, in
+ * shelves, one click from the board — no more hunting through bookmarks for
+ * the Tm calculator while a thermocycler waits. */
+const TOOL_SEED = [
+  ["NEB Tm Calculator", "https://tmcalculator.neb.com/", "PCR & primers",
+   "Annealing temperature for the polymerase you are actually using"],
+  ["IDT OligoAnalyzer", "https://www.idtdna.com/calc/analyzer", "PCR & primers",
+   "Hairpins, dimers, Tm at your own salt"],
+  ["Primer3", "https://primer3.ut.ee/", "PCR & primers", "Design a pair from a sequence"],
+  ["Primer-BLAST", "https://www.ncbi.nlm.nih.gov/tools/primer-blast/", "PCR & primers",
+   "Design and check specificity in one go"],
+  ["Benchling", "https://benchling.com/", "Cloning", "Sequences, maps, notebook"],
+  ["NEBcutter", "https://nc3.neb.com/NEBcutter/", "Cloning", "What cuts where"],
+  ["NEBuilder Assembly", "https://nebuilder.neb.com/", "Cloning",
+   "Gibson overhangs worked out for you"],
+  ["Addgene", "https://www.addgene.org/", "Cloning", "Plasmids and their maps"],
+  ["SnapGene Viewer", "https://www.snapgene.com/snapgene-viewer", "Cloning",
+   "Open a .dna file without a licence"],
+  ["WormBase", "https://wormbase.org/", "Worm", "Genes, alleles, expression, the lot"],
+  ["WormBase JBrowse", "https://wormbase.org/tools/genome/jbrowse-simple", "Worm",
+   "The genome browser, for picking flanking primers"],
+  ["CGC strains", "https://cgc.umn.edu/", "Worm", "Order strains"],
+  ["WormAtlas", "https://www.wormatlas.org/", "Worm", "Anatomy, cell by cell"],
+  ["WormBook", "http://www.wormbook.org/", "Worm", "The chapters you keep re-reading"],
+  ["Alliance of Genome Resources", "https://www.alliancegenome.org/", "Worm",
+   "The same gene in every other model organism"],
+  ["CRISPOR", "http://crispor.tefor.net/", "Genome editing",
+   "Guide RNAs with off-targets scored"],
+  ["NCBI BLAST", "https://blast.ncbi.nlm.nih.gov/Blast.cgi", "Sequence",
+   "What is this sequence"],
+  ["EMBOSS Needle", "https://www.ebi.ac.uk/jdispatcher/psa/emboss_needle", "Sequence",
+   "Line two sequences up"],
+  ["AlphaFold DB", "https://alphafold.ebi.ac.uk/", "Sequence", "A structure to squint at"],
+  ["PubMed", "https://pubmed.ncbi.nlm.nih.gov/", "Reading", "The literature"],
+  ["Google Scholar", "https://scholar.google.com/", "Reading", "Who cited it since"],
+  ["bioRxiv", "https://www.biorxiv.org/", "Reading", "Before the literature"],
+  ["Fiji / ImageJ", "https://imagej.net/software/fiji/", "Imaging",
+   "Counting, measuring, cursing at macros"]
+];
+
+let tlQuery = "";
+const toolItems = () => tools.filter(t => t.kind !== "seed");
+function toolHost(u){
+  try { return new URL(u).hostname.replace(/^www\./, ""); } catch(e){ return ""; }
+}
+/* A name from the address, for a link pasted bare: the domain, tidied. */
+function toolName(u){
+  const h = toolHost(u);
+  if (!h) return u.slice(0, 40);
+  const bit = h.split(".").filter(p => !/^(com|org|net|edu|gov|ac|co|io|uk|us|de|eu)$/.test(p));
+  const w = bit[bit.length - 1] || h;
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
+function toolShelves(){
+  const g = toolItems().map(t => (t.group || "").trim()).filter(Boolean);
+  return [...new Set(g)];
+}
+
+function seedTools(force){
+  if (!Array.isArray(tools)) return 0;
+  if (!force && tools.some(t => t.kind === "seed")) return 0;
+  save("tools", "seed-v1", {kind:"seed", at: Date.now()});
+  let n = 0;
+  TOOL_SEED.forEach((t, i) => {
+    if (toolItems().some(x => safeUrl(x.url) === t[1])) return;
+    save("tools", uuid(), {kind:"tool", name:t[0], url:t[1], group:t[2],
+      note:t[3], added: Date.now() + i});
+    n++;
+  });
+  return n;
+}
+
+function addTool(raw){
+  const url = safeUrl(String(raw || "").trim())
+    || (/^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(String(raw||"").trim())
+        ? "https://" + String(raw).trim() : "");
+  if (!url){ alertish("Paste a link, starting with http."); return; }
+  if (toolItems().some(t => safeUrl(t.url) === url)){
+    alertish("That one is already on the shelf."); 
+    $("tlAdd").value = ""; return;
+  }
+  save("tools", uuid(), {kind:"tool", name: toolName(url), url,
+    group:"", note:"", added: Date.now()});
+  $("tlAdd").value = "";
+  paintTools();
+  toast(toolName(url) + " added — give it a shelf and a note if you like.");
+}
+
+function paintTools(){
+  if (!$("tlDlg")) return;
+  const items = toolItems();
+  const q = tlQuery.trim().toLowerCase();
+  const shown = q
+    ? items.filter(t => [t.name, t.url, t.note, t.group].filter(Boolean)
+        .join(" ").toLowerCase().includes(q))
+    : items;
+
+  $("tlCount").textContent = shown.length === items.length
+    ? items.length + (items.length === 1 ? " tool" : " tools")
+    : shown.length + " of " + items.length;
+
+  const dl = $("tlShelves"); dl.textContent = "";
+  toolShelves().forEach(g => {
+    const o = document.createElement("option"); o.value = g; dl.append(o);
+  });
+
+  const wrap = $("tlList"); wrap.textContent = "";
+  if (!shown.length){
+    const s = document.createElement("span");
+    s.className = "none";
+    s.textContent = items.length
+      ? "Nothing matches. Clear the search."
+      : "The shelf is empty — paste a link, or take the usual suspects above.";
+    wrap.append(s);
+    return;
+  }
+  const shelves = [...new Set(shown.map(t => (t.group || "").trim()))]
+    .sort((a,b)=> a ? (b ? a.localeCompare(b) : -1) : 1);
+  shelves.forEach(g => {
+    const h = document.createElement("div");
+    h.className = "tlgrp"; h.textContent = g || "Loose";
+    wrap.append(h);
+    const grid = document.createElement("div"); grid.className = "tls";
+    shown.filter(t => (t.group || "").trim() === g)
+      .sort((a,b)=>(a.name||"").localeCompare(b.name||""))
+      .forEach(t => grid.append(toolCard(t)));
+    wrap.append(grid);
+  });
+}
+
+function toolCard(t){
+  const href = safeUrl(t.url);
+  const a = document.createElement("a");
+  a.className = "tl";
+  if (href){ a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; }
+
+  /* the site's own icon, asked of the site itself and nobody else; a letter
+   * stands in when it has none */
+  const ltr = document.createElement("span");
+  ltr.className = "ltr";
+  ltr.textContent = (t.name || toolHost(t.url) || "?").charAt(0).toUpperCase();
+  if (href){
+    const img = document.createElement("img");
+    img.className = "fav"; img.alt = ""; img.loading = "lazy";
+    try { img.src = new URL(href).origin + "/favicon.ico"; } catch(e){}
+    img.onerror = () => { img.replaceWith(ltr); };
+    a.append(img);
+  } else a.append(ltr);
+
+  const mid = document.createElement("div"); mid.className = "mid";
+  const nm = document.createElement("span");
+  nm.className = "nm"; nm.textContent = t.name || toolHost(t.url) || t.url;
+  mid.append(nm);
+  const ho = document.createElement("span");
+  ho.className = "ho"; ho.textContent = toolHost(t.url);
+  mid.append(ho);
+  if (t.note){
+    const nt = document.createElement("span");
+    nt.className = "nt"; nt.textContent = t.note;
+    mid.append(nt);
+  }
+  a.append(mid);
+
+  const side = document.createElement("div"); side.className = "side";
+  const ed = document.createElement("button");
+  ed.type = "button"; ed.className = "x"; ed.textContent = "✎";
+  ed.title = "Edit";
+  ed.onclick = e => { e.preventDefault(); e.stopPropagation(); openTool(t); };
+  const del = document.createElement("button");
+  del.type = "button"; del.className = "x del"; del.textContent = "×";
+  del.title = "Take it off the shelf";
+  del.onclick = e => {
+    e.preventDefault(); e.stopPropagation();
+    const {id, ...snap} = t;
+    remove("tools", t.id);
+    paintTools();
+    toast((t.name || "Tool") + " removed", "Undo", () => {
+      save("tools", t.id, snap); paintTools();
+    });
+  };
+  side.append(ed, del);
+  a.append(side);
+  return a;
+}
+
+let tlCtx = null;
+function openTool(t){
+  tlCtx = t || null;
+  $("tlEditTitle").textContent = t ? (t.name || "Tool") : "New tool";
+  $("tf_name").value = (t && t.name) || "";
+  $("tf_group").value = (t && t.group) || "";
+  $("tf_url").value = (t && t.url) || "";
+  $("tf_note").value = (t && t.note) || "";
+  $("tlEdit").showModal();
+  setTimeout(()=>$("tf_name").focus(), 40);
+}
+
+$("tlBtn").onclick = () => {
+  tlQuery = ""; $("tlSearch").value = "";
+  if (!toolItems().length) seedTools();
+  paintTools();
+  $("tlDlg").showModal();
+};
+$("tlAddBtn").onclick = () => addTool($("tlAdd").value);
+$("tlAdd").addEventListener("keydown", e => {
+  if (e.key === "Enter"){ e.preventDefault(); addTool($("tlAdd").value); }
+});
+$("tlSearch").addEventListener("input", () => {
+  tlQuery = $("tlSearch").value; paintTools();
+});
+$("tlReseed").onclick = () => {
+  const had = toolItems().length;
+  const n = seedTools(true);
+  paintTools();
+  toast(n ? n + " added to the shelf"
+          : had ? "They are all here already."
+                : "Nothing to add.");
+};
+$("tlSave").onclick = () => {
+  const d = {kind:"tool",
+    name: $("tf_name").value.trim(),
+    group: $("tf_group").value.trim(),
+    url: safeUrl($("tf_url").value.trim()),
+    note: $("tf_note").value.trim()};
+  if (!d.url){ alertish("A link, starting with http."); return; }
+  if (!d.name) d.name = toolName(d.url);
+  if (tlCtx) patch("tools", tlCtx.id, d);
+  else { d.added = Date.now(); save("tools", uuid(), d); }
+  tlCtx = null;
+  $("tlEdit").close("save");
+};
+$("tlEdit").addEventListener("close", () => { tlCtx = null; paintTools(); });
+
 /* -------------------------------------------------------------- chrome */
 /* The quick box used to be hard-wired to today, which left no way at all to
    jot a track-less task for another day — a track's tasks have the grid, but
@@ -5289,6 +5595,7 @@ function openMoreMenu(node){
     pop.append(b);
   };
   row("Primers…", "priBtn");
+  row("Tools…", "tlBtn");
   row("Full record…", "recBtn");
   row("Copy as TSV", "exportBtn");
   row("Back up to a file", "backupBtn");
