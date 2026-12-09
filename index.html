@@ -660,6 +660,12 @@
   #priPaste{max-width:900px}
   /* the shelf of sites: the ones open in a tab all day anyway */
   #tlDlg{max-width:860px}
+  #tlPaste{max-width:620px}
+  #tpText{width:100%;min-height:120px;padding:9px 10px;border:1px solid var(--line);
+    border-radius:8px;background:var(--sunk);color:var(--ink);font-size:12.5px;
+    line-height:1.5;resize:vertical}
+  #tpGroup{width:100%;padding:7px 9px;border:1px solid var(--line);
+    border-radius:8px;background:var(--sunk);color:var(--ink);font-size:12.5px}
   .tlwrap{max-height:min(54vh,470px);overflow:auto;margin-bottom:10px}
   .tlgrp{font-size:11px;letter-spacing:.08em;text-transform:uppercase;
     color:var(--faint);margin:12px 2px 6px}
@@ -1233,22 +1239,40 @@
 <!-- the shelf: links to the sites a day's work actually runs through -->
 <dialog id="tlDlg"><form method="dialog" class="dlg">
   <h2>Tools</h2>
-  <div class="sub">The sites you keep open anyway — calculators, benches,
-    databases. Paste a link and it finds its own name; drop it in a shelf to
-    keep like with like. Shared across projects.</div>
+  <div class="sub">Whatever you keep open in another tab. Paste a link and it
+    takes the site's own name; put a name in front of it, or a shelf after it,
+    and it takes those instead. Shared across projects.</div>
   <div class="papbar" style="margin-top:10px">
-    <input id="tlAdd" placeholder="Paste a link — https://tmcalculator.neb.com">
+    <input id="tlAdd" placeholder="https://… — or: Tm calculator | https://… | PCR">
     <button class="btn sm pri" id="tlAddBtn" type="button">Add</button>
   </div>
   <div class="papbar">
     <input id="tlSearch" placeholder="Search the shelves…">
-    <button class="btn sm" id="tlReseed" type="button">Add the usual suspects</button>
+    <button class="btn sm" id="tlPasteBtn" type="button">Paste a list</button>
   </div>
   <div class="tlwrap" id="tlList"></div>
   <div class="foot">
     <span class="sub" id="tlCount"></span>
     <span class="spacer"></span>
     <button class="btn" value="cancel">Close</button>
+  </div>
+</form></dialog>
+
+<dialog id="tlPaste"><form method="dialog" class="dlg">
+  <h2>Paste a list of links</h2>
+  <div class="sub">One a line. A bare link is enough; a name in front of it or a
+    shelf after it are taken as written. Markdown links work too, so a block
+    copied out of notes usually lands as it is.</div>
+  <textarea id="tpText" spellcheck="false" style="margin-top:10px"
+    placeholder="https://tmcalculator.neb.com&#10;Benchling | https://benchling.com | cloning&#10;[WormBase](https://wormbase.org)"></textarea>
+  <div class="field" style="margin-top:8px">
+    <label>Put them all on this shelf (optional)</label>
+    <input id="tpGroup" list="tlShelves" placeholder="leave empty to use what each line says">
+  </div>
+  <div class="foot">
+    <span class="spacer"></span>
+    <button class="btn pri" id="tpAdd" value="save" type="button">Add them</button>
+    <button class="btn" value="cancel">Cancel</button>
   </div>
 </form></dialog>
 
@@ -5227,43 +5251,6 @@ $("priCopyAll").onclick = async () => {
 /* Half of a day's work happens on six or seven websites. They live here, in
  * shelves, one click from the board — no more hunting through bookmarks for
  * the Tm calculator while a thermocycler waits. */
-const TOOL_SEED = [
-  ["NEB Tm Calculator", "https://tmcalculator.neb.com/", "PCR & primers",
-   "Annealing temperature for the polymerase you are actually using"],
-  ["IDT OligoAnalyzer", "https://www.idtdna.com/calc/analyzer", "PCR & primers",
-   "Hairpins, dimers, Tm at your own salt"],
-  ["Primer3", "https://primer3.ut.ee/", "PCR & primers", "Design a pair from a sequence"],
-  ["Primer-BLAST", "https://www.ncbi.nlm.nih.gov/tools/primer-blast/", "PCR & primers",
-   "Design and check specificity in one go"],
-  ["Benchling", "https://benchling.com/", "Cloning", "Sequences, maps, notebook"],
-  ["NEBcutter", "https://nc3.neb.com/NEBcutter/", "Cloning", "What cuts where"],
-  ["NEBuilder Assembly", "https://nebuilder.neb.com/", "Cloning",
-   "Gibson overhangs worked out for you"],
-  ["Addgene", "https://www.addgene.org/", "Cloning", "Plasmids and their maps"],
-  ["SnapGene Viewer", "https://www.snapgene.com/snapgene-viewer", "Cloning",
-   "Open a .dna file without a licence"],
-  ["WormBase", "https://wormbase.org/", "Worm", "Genes, alleles, expression, the lot"],
-  ["WormBase JBrowse", "https://wormbase.org/tools/genome/jbrowse-simple", "Worm",
-   "The genome browser, for picking flanking primers"],
-  ["CGC strains", "https://cgc.umn.edu/", "Worm", "Order strains"],
-  ["WormAtlas", "https://www.wormatlas.org/", "Worm", "Anatomy, cell by cell"],
-  ["WormBook", "http://www.wormbook.org/", "Worm", "The chapters you keep re-reading"],
-  ["Alliance of Genome Resources", "https://www.alliancegenome.org/", "Worm",
-   "The same gene in every other model organism"],
-  ["CRISPOR", "http://crispor.tefor.net/", "Genome editing",
-   "Guide RNAs with off-targets scored"],
-  ["NCBI BLAST", "https://blast.ncbi.nlm.nih.gov/Blast.cgi", "Sequence",
-   "What is this sequence"],
-  ["EMBOSS Needle", "https://www.ebi.ac.uk/jdispatcher/psa/emboss_needle", "Sequence",
-   "Line two sequences up"],
-  ["AlphaFold DB", "https://alphafold.ebi.ac.uk/", "Sequence", "A structure to squint at"],
-  ["PubMed", "https://pubmed.ncbi.nlm.nih.gov/", "Reading", "The literature"],
-  ["Google Scholar", "https://scholar.google.com/", "Reading", "Who cited it since"],
-  ["bioRxiv", "https://www.biorxiv.org/", "Reading", "Before the literature"],
-  ["Fiji / ImageJ", "https://imagej.net/software/fiji/", "Imaging",
-   "Counting, measuring, cursing at macros"]
-];
-
 let tlQuery = "";
 const toolItems = () => tools.filter(t => t.kind !== "seed");
 function toolHost(u){
@@ -5272,9 +5259,17 @@ function toolHost(u){
 /* A name from the address, for a link pasted bare: the domain, tidied. */
 function toolName(u){
   const h = toolHost(u);
-  if (!h) return u.slice(0, 40);
-  const bit = h.split(".").filter(p => !/^(com|org|net|edu|gov|ac|co|io|uk|us|de|eu)$/.test(p));
-  const w = bit[bit.length - 1] || h;
+  if (!h) return String(u || "").slice(0, 40);
+  const parts = h.split(".");
+  /* a telling subdomain beats the company behind it: tmcalculator.neb.com is
+   * the Tm calculator, not NEB */
+  const dull = /^(www|web|app|apps|en|my|portal|site|home|secure|login)$/i;
+  let w;
+  if (parts.length >= 3 && !dull.test(parts[0])) w = parts[0];
+  else {
+    const bit = parts.filter(p => !/^(com|org|net|edu|gov|ac|co|io|uk|us|de|eu)$/.test(p));
+    w = bit[bit.length - 1] || h;
+  }
   return w.charAt(0).toUpperCase() + w.slice(1);
 }
 function toolShelves(){
@@ -5282,34 +5277,60 @@ function toolShelves(){
   return [...new Set(g)];
 }
 
-function seedTools(force){
-  if (!Array.isArray(tools)) return 0;
-  if (!force && tools.some(t => t.kind === "seed")) return 0;
-  save("tools", "seed-v1", {kind:"seed", at: Date.now()});
-  let n = 0;
-  TOOL_SEED.forEach((t, i) => {
-    if (toolItems().some(x => safeUrl(x.url) === t[1])) return;
-    save("tools", uuid(), {kind:"tool", name:t[0], url:t[1], group:t[2],
-      note:t[3], added: Date.now() + i});
-    n++;
-  });
-  return n;
+/* A line is read for whatever it holds: a bare link, a link with a name in
+ * front of it, a markdown link, a name and a shelf either side. The address
+ * is found first and the rest falls into place around it. */
+const URL_IN = /(https?:\/\/[^\s|,;]+|(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[^\s|,;]*)?)/i;
+function readToolLine(line){
+  let s = String(line || "").trim();
+  if (!s) return null;
+  const md = s.match(/^\[([^\]]*)\]\(([^)]+)\)\s*(.*)$/);
+  let name = "", rest = "";
+  if (md){
+    name = md[1].trim();
+    s = md[2].trim();
+    rest = md[3].trim();
+  }
+  const m = s.match(URL_IN);
+  if (!m) return null;
+  const raw = m[0].replace(/[),.;]+$/, "");
+  const url = /^https?:\/\//i.test(raw) ? raw : "https://" + raw;
+  if (!safeUrl(url)) return null;
+  const tidy = t => String(t||"").replace(/^[\s|,;:–—-]+|[\s|,;:–—-]+$/g, "").trim();
+  if (!md){
+    name = tidy(s.slice(0, m.index));
+    rest = tidy(s.slice(m.index + m[0].length));
+  } else rest = tidy(rest);
+  return {url, name: name || toolName(url), group: rest};
 }
 
+/* Everything in one go: a line each, in any of those shapes. */
+function addToolLines(text, group){
+  const seen = new Set(toolItems().map(t => safeUrl(t.url)));
+  const made = [];
+  String(text || "").split(/\r?\n/).forEach(line => {
+    const t = readToolLine(line);
+    if (!t || seen.has(t.url)) return;
+    seen.add(t.url);
+    const id = uuid();
+    made.push(id);
+    save("tools", id, {kind:"tool", name:t.name, url:t.url,
+      group: t.group || group || "", note:"", added: Date.now() + made.length});
+  });
+  return made;
+}
 function addTool(raw){
-  const url = safeUrl(String(raw || "").trim())
-    || (/^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(String(raw||"").trim())
-        ? "https://" + String(raw).trim() : "");
-  if (!url){ alertish("Paste a link, starting with http."); return; }
-  if (toolItems().some(t => safeUrl(t.url) === url)){
-    alertish("That one is already on the shelf."); 
+  const t = readToolLine(raw);
+  if (!t){ alertish("Paste a link."); return; }
+  if (toolItems().some(x => safeUrl(x.url) === t.url)){
+    alertish("That one is already here.");
     $("tlAdd").value = ""; return;
   }
-  save("tools", uuid(), {kind:"tool", name: toolName(url), url,
-    group:"", note:"", added: Date.now()});
+  const ids = addToolLines(raw, "");
   $("tlAdd").value = "";
   paintTools();
-  toast(toolName(url) + " added — give it a shelf and a note if you like.");
+  if (ids.length) toast(t.name + " added", "Name it",
+    () => openTool(tools.find(x => x.id === ids[0])));
 }
 
 function paintTools(){
@@ -5336,16 +5357,19 @@ function paintTools(){
     s.className = "none";
     s.textContent = items.length
       ? "Nothing matches. Clear the search."
-      : "The shelf is empty — paste a link, or take the usual suspects above.";
+      : "Nothing here yet — paste a link above. Anything you use is worth a place.";
     wrap.append(s);
     return;
   }
   const shelves = [...new Set(shown.map(t => (t.group || "").trim()))]
     .sort((a,b)=> a ? (b ? a.localeCompare(b) : -1) : 1);
+  const bare = shelves.length === 1 && !shelves[0];
   shelves.forEach(g => {
-    const h = document.createElement("div");
-    h.className = "tlgrp"; h.textContent = g || "Loose";
-    wrap.append(h);
+    if (!bare){
+      const h = document.createElement("div");
+      h.className = "tlgrp"; h.textContent = g || "No shelf";
+      wrap.append(h);
+    }
     const grid = document.createElement("div"); grid.className = "tls";
     shown.filter(t => (t.group || "").trim() === g)
       .sort((a,b)=>(a.name||"").localeCompare(b.name||""))
@@ -5423,7 +5447,6 @@ function openTool(t){
 
 $("tlBtn").onclick = () => {
   tlQuery = ""; $("tlSearch").value = "";
-  if (!toolItems().length) seedTools();
   paintTools();
   $("tlDlg").showModal();
 };
@@ -5434,13 +5457,19 @@ $("tlAdd").addEventListener("keydown", e => {
 $("tlSearch").addEventListener("input", () => {
   tlQuery = $("tlSearch").value; paintTools();
 });
-$("tlReseed").onclick = () => {
-  const had = toolItems().length;
-  const n = seedTools(true);
+$("tlPasteBtn").onclick = () => {
+  $("tpText").value = "";
+  $("tpGroup").value = tlQuery ? "" : "";
+  $("tlPaste").showModal();
+  setTimeout(()=>$("tpText").focus(), 40);
+};
+$("tpAdd").onclick = () => {
+  const ids = addToolLines($("tpText").value, $("tpGroup").value.trim());
+  if (!ids.length){ alertish("No links found in that."); return; }
+  $("tlPaste").close("save");
   paintTools();
-  toast(n ? n + " added to the shelf"
-          : had ? "They are all here already."
-                : "Nothing to add.");
+  toast(ids.length + (ids.length === 1 ? " link added" : " links added"),
+    "Undo", () => { ids.forEach(id => remove("tools", id)); paintTools(); });
 };
 $("tlSave").onclick = () => {
   const d = {kind:"tool",
