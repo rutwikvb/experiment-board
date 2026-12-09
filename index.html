@@ -658,9 +658,9 @@
   .papbar input{flex:1;min-width:0;padding:7px 9px;border:1px solid var(--line);
     border-radius:8px;background:var(--sunk);color:var(--ink)}
   /* the papers window earns its width: longer titles, fewer wraps */
-  #papDlg{max-width:880px}
+  #papDlg{max-width:1240px}
   #papDlg .paps{max-height:min(52vh,460px)}
-  #papDlg .paps select{max-width:150px}
+  #papDlg .paps select{max-width:190px}
   /* the primer box: one line a primer, the numbers you reach for while
    * setting a PCR up, and the sequence a click away from the clipboard */
   #priDlg{max-width:1180px}
@@ -725,6 +725,14 @@
     min-width:200px}
   .pgrid input.wide{min-width:150px}
   .pgrid tr.has td.rn{background:var(--accent-soft)}
+  /* a selection, the way a spreadsheet draws one: a block of cells, with the
+   * row numbers lit for every row the block touches */
+  .pgrid td.rn{cursor:pointer}
+  .pgrid td.sel{background:var(--accent-soft)}
+  .pgrid td.sel input{background:transparent}
+  .pgrid tr.rsel td.rn{background:var(--accent);color:var(--panel)}
+  .pgrid.dragging{user-select:none}
+  .pgrid.dragging input{pointer-events:none}
   /* separate borders, so the header row really does paint over the rows
    * sliding under it — with collapsed borders it goes see-through */
   .pprev table{border-collapse:separate;border-spacing:0;width:100%;font-size:11.5px}
@@ -1366,11 +1374,13 @@
   <div class="sub">The same columns as your sheet. Click the first cell and
     paste — a whole block lands in one go, and a header row in it is recognised
     and skipped. Type into it like a sheet if you would rather: Tab across,
-    Enter down.</div>
+    Enter down. Click a row number to take the whole row, shift-click or drag
+    for several, then copy them or delete them.</div>
   <div class="pgrid" id="ppGrid"></div>
   <div class="foot">
     <span class="sub" id="ppCount"></span>
     <button class="btn sm" id="ppMore" type="button">+ 5 rows</button>
+    <button class="btn sm" id="ppDel" type="button" disabled>Delete rows</button>
     <button class="btn sm" id="ppClear" type="button">Clear</button>
     <span class="spacer"></span>
     <button class="btn pri" id="ppAdd" value="save" type="button">Add them</button>
@@ -5281,7 +5291,9 @@ function buildPasteGrid(){
   t.append(document.createElement("tbody"));
   g.append(t);
   ppGrow(PP_ROWS);
+  ppSel = null;
   ppCount();
+  ppPaintSel();
 }
 
 /* What the sheet holds, row by row. */
@@ -5310,6 +5322,106 @@ function ppCount(){
     const any = PRI_GRID.some((col, c) => (ppCell(r, c).value || "").trim());
     tr.classList.toggle("has", any);
   });
+}
+
+/* Selecting, the way a sheet does it: click a row number for a whole row,
+ * shift-click or drag to take in more, shift-arrow to stretch the block.
+ * Copy gives you tab-separated text, Delete empties the cells, and the
+ * Delete rows button takes the rows out altogether. */
+let ppSel = null, ppDragging = false;
+
+function ppNorm(){
+  if (!ppSel) return null;
+  return {r0: Math.min(ppSel.r0, ppSel.r1), r1: Math.max(ppSel.r0, ppSel.r1),
+          c0: Math.min(ppSel.c0, ppSel.c1), c1: Math.max(ppSel.c0, ppSel.c1)};
+}
+function ppPaintSel(){
+  const n = ppNorm();
+  $("ppGrid").querySelectorAll("tbody tr").forEach((tr, r) => {
+    const inRow = !!n && r >= n.r0 && r <= n.r1;
+    tr.classList.toggle("rsel", inRow);
+    tr.querySelectorAll("td input").forEach(i => {
+      const c = +i.dataset.c;
+      i.parentNode.classList.toggle("sel", inRow && c >= n.c0 && c <= n.c1);
+    });
+  });
+  const rows = n ? n.r1 - n.r0 + 1 : 0;
+  const del = $("ppDel");
+  if (del){
+    del.disabled = !n;
+    del.textContent = rows > 1 ? "Delete " + rows + " rows" : "Delete row";
+  }
+}
+function ppSetSel(r0, c0, r1, c1){
+  ppSel = {r0:r0, c0:c0, r1:r1, c1:c1};
+  ppPaintSel();
+}
+function ppExtend(r, c){
+  if (!ppSel) return ppSetSel(r, c, r, c);
+  ppSel.r1 = r; ppSel.c1 = c;
+  ppPaintSel();
+}
+/* row numbers are the handle for whole rows */
+function ppSelRow(r, extend){
+  const last = PRI_GRID.length - 1;
+  if (extend && ppSel) ppSetSel(ppSel.r0, 0, r, last);
+  else ppSetSel(r, 0, r, last);
+  const f = ppCell(r, 0);
+  if (f) f.focus();
+}
+/* the numbers run with the rows, so they have to be redrawn after a delete */
+function ppReindex(){
+  const body = $("ppGrid").querySelector("tbody");
+  [...body.children].forEach((tr, r) => {
+    const rn = tr.querySelector("td.rn");
+    if (rn) rn.textContent = r + 1;
+    tr.querySelectorAll("input").forEach(i => {
+      i.dataset.r = r;
+      i.setAttribute("aria-label", PRI_GRID[+i.dataset.c][1] + ", row " + (r + 1));
+    });
+  });
+}
+function ppDelRows(){
+  const n = ppNorm();
+  if (!n) return;
+  const body = $("ppGrid").querySelector("tbody");
+  const rows = [...body.children];
+  for (let r = n.r1; r >= n.r0; r--) if (rows[r]) rows[r].remove();
+  ppReindex();
+  ppGrow(Math.max(PP_ROWS, n.r0 + 1));
+  ppSel = null;
+  ppCount();
+  ppPaintSel();
+  const f = ppCell(Math.min(n.r0, ppRowCount() - 1), 0);
+  if (f) f.focus();
+}
+function ppClearSel(){
+  const n = ppNorm();
+  if (!n) return;
+  for (let r = n.r0; r <= n.r1; r++)
+    for (let c = n.c0; c <= n.c1; c++){
+      const cell = ppCell(r, c);
+      if (cell) cell.value = "";
+    }
+  ppCount();
+}
+function ppSelText(){
+  const n = ppNorm();
+  if (!n) return "";
+  const out = [];
+  for (let r = n.r0; r <= n.r1; r++){
+    const row = [];
+    for (let c = n.c0; c <= n.c1; c++){
+      const cell = ppCell(r, c);
+      row.push(cell ? cell.value : "");
+    }
+    out.push(row.join("\t"));
+  }
+  return out.join("\n");
+}
+function ppWide(){
+  const n = ppNorm();
+  return !!n && (n.r0 !== n.r1 || n.c0 !== n.c1);
 }
 
 /* A paste lands as a block, not as text in one cell. */
@@ -5368,18 +5480,97 @@ $("ppGrid").addEventListener("input", ev => {
   ppCount();
   /* always a spare row waiting at the bottom */
   if (+ev.target.dataset.r === ppRowCount() - 1 && ev.target.value) ppAddRow();
+  const r = +ev.target.dataset.r, c = +ev.target.dataset.c;
+  ppSetSel(r, c, r, c);
+});
+$("ppGrid").addEventListener("mousedown", ev => {
+  const rn = ev.target.closest && ev.target.closest("td.rn");
+  if (rn){
+    ev.preventDefault();
+    const r = [...rn.parentNode.parentNode.children].indexOf(rn.parentNode);
+    ppSelRow(r, ev.shiftKey);
+    ppDragging = "row";
+    $("ppGrid").classList.add("dragging");
+    return;
+  }
+  const i = ev.target;
+  if (!i.dataset || i.dataset.c === undefined) return;
+  const r = +i.dataset.r, c = +i.dataset.c;
+  if (ev.shiftKey){ ev.preventDefault(); ppExtend(r, c); return; }
+  ppSetSel(r, c, r, c);
+  ppDragging = "cell";
+});
+$("ppGrid").addEventListener("mouseover", ev => {
+  if (!ppDragging) return;
+  const rn = ev.target.closest && ev.target.closest("td.rn");
+  if (ppDragging === "row" && rn){
+    const r = [...rn.parentNode.parentNode.children].indexOf(rn.parentNode);
+    if (ppSel) ppSetSel(ppSel.r0, 0, r, PRI_GRID.length - 1);
+    return;
+  }
+  const i = ev.target.closest && ev.target.closest("td") &&
+            ev.target.closest("td").querySelector("input");
+  if (ppDragging === "cell" && i && i.dataset.c !== undefined){
+    if (!$("ppGrid").classList.contains("dragging") &&
+        (+i.dataset.r !== ppSel.r0 || +i.dataset.c !== ppSel.c0))
+      $("ppGrid").classList.add("dragging");
+    ppExtend(+i.dataset.r, +i.dataset.c);
+  }
+});
+document.addEventListener("mouseup", () => {
+  if (!ppDragging) return;
+  ppDragging = false;
+  $("ppGrid").classList.remove("dragging");
+});
+$("ppGrid").addEventListener("copy", ev => {
+  if (!ppWide()) return;
+  ev.preventDefault();
+  ev.clipboardData.setData("text/plain", ppSelText());
+});
+$("ppGrid").addEventListener("cut", ev => {
+  if (!ppWide()) return;
+  ev.preventDefault();
+  ev.clipboardData.setData("text/plain", ppSelText());
+  ppClearSel();
 });
 $("ppGrid").addEventListener("keydown", ev => {
   const t = ev.target;
   if (!t.dataset || t.dataset.c === undefined) return;
   const r = +t.dataset.r, c = +t.dataset.c;
+  const last = PRI_GRID.length - 1;
+  if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "a"){
+    ev.preventDefault();
+    ppSetSel(0, 0, ppRowCount() - 1, last);
+    return;
+  }
+  if ((ev.key === "Delete" || ev.key === "Backspace") && ppWide()){
+    ev.preventDefault();
+    ppClearSel();
+    return;
+  }
+  if (ev.shiftKey && /^Arrow(Up|Down|Left|Right)$/.test(ev.key)){
+    ev.preventDefault();
+    if (!ppSel) ppSetSel(r, c, r, c);
+    const s = ppSel;
+    if (ev.key === "ArrowDown") s.r1 = Math.min(ppRowCount() - 1, s.r1 + 1);
+    else if (ev.key === "ArrowUp") s.r1 = Math.max(0, s.r1 - 1);
+    else if (ev.key === "ArrowRight") s.c1 = Math.min(last, s.c1 + 1);
+    else s.c1 = Math.max(0, s.c1 - 1);
+    ppPaintSel();
+    return;
+  }
   let to = null;
   if (ev.key === "Enter"){ ppGrow(r + 2); to = ppCell(r + 1, c); }
   else if (ev.key === "ArrowDown" && r + 1 < ppRowCount()) to = ppCell(r + 1, c);
   else if (ev.key === "ArrowUp" && r) to = ppCell(r - 1, c);
-  if (to){ ev.preventDefault(); to.focus(); to.select(); }
+  if (to){
+    ev.preventDefault();
+    to.focus(); to.select();
+    ppSetSel(+to.dataset.r, +to.dataset.c, +to.dataset.r, +to.dataset.c);
+  }
 });
 $("ppMore").onclick = () => { ppGrow(ppRowCount() + 5); };
+$("ppDel").onclick = ppDelRows;
 $("ppClear").onclick = () => { buildPasteGrid(); ppCell(0,0).focus(); };
 $("ppAdd").onclick = () => {
   const good = ppRows().filter(d => d.seq && priBases(d.seq).length >= 10);
