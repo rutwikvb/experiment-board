@@ -702,17 +702,29 @@
   .tl .x:hover{background:var(--accent);color:var(--panel)}
   .tl .x.del:hover{background:var(--stale);color:#fff}
   .tls .none{display:block;padding:14px 2px;color:var(--faint);font-size:12.5px}
-  #ppText{width:100%;min-height:150px;padding:9px 10px;border:1px solid var(--line);
-    border-radius:8px;background:var(--sunk);color:var(--ink);font-size:12px;
-    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;line-height:1.45;
-    resize:vertical;white-space:pre;overflow-wrap:normal;overflow-x:auto}
-  .ppmap{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 4px}
-  .ppmap .c{font-size:11px;border:1px solid var(--line);border-radius:999px;
-    padding:3px 9px;color:var(--faint);background:var(--sunk);white-space:nowrap}
-  .ppmap .c b{color:var(--ink);font-weight:600}
-  .ppmap .c.no{opacity:.55;text-decoration:line-through}
-  .pprev{max-height:200px;overflow:auto;border:1px solid var(--line);
-    border-radius:8px;margin-top:6px}
+  /* the paste window is a sheet of its own: headers that stay put, cells you
+   * can type in, and a paste that spreads across them */
+  .pgrid{margin-top:10px;max-height:min(48vh,400px);overflow:auto;
+    border:1px solid var(--line);border-radius:8px;background:var(--sunk)}
+  .pgrid table{border-collapse:separate;border-spacing:0;font-size:11.5px}
+  .pgrid th{position:sticky;top:0;z-index:3;background:var(--panel);
+    color:var(--faint);text-align:left;font-weight:600;padding:7px 8px;
+    white-space:nowrap;box-shadow:inset 0 -1px 0 var(--line)}
+  .pgrid th.rn{left:0;z-index:4}
+  .pgrid td{padding:0;border-bottom:1px solid var(--line);
+    border-right:1px solid var(--line)}
+  .pgrid td.rn{position:sticky;left:0;z-index:2;background:var(--panel);
+    color:var(--faint);text-align:right;padding:0 7px;font-size:10.5px;
+    width:26px;user-select:none}
+  .pgrid tr.on td.rn{color:var(--accent)}
+  .pgrid input{border:0;background:transparent;color:var(--ink);font:inherit;
+    padding:5px 7px;width:100%;min-width:94px;display:block}
+  .pgrid input:focus{outline:2px solid var(--accent);outline-offset:-2px;
+    background:var(--accent-soft);border-radius:3px}
+  .pgrid input.seq{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    min-width:200px}
+  .pgrid input.wide{min-width:150px}
+  .pgrid tr.has td.rn{background:var(--accent-soft)}
   /* separate borders, so the header row really does paint over the rows
    * sliding under it — with collapsed borders it goes see-through */
   .pprev table{border-collapse:separate;border-spacing:0;width:100%;font-size:11.5px}
@@ -1342,17 +1354,15 @@
 <!-- a block of rows straight out of the sheet, read into the same shape -->
 <dialog id="priPaste"><form method="dialog" class="dlg">
   <h2>Paste a list of primers</h2>
-  <div class="sub">Copy the rows out of your primer sheet — headers and all, or
-    none — and paste them here. Tabs, commas or a couple of spaces all work. The
-    columns are matched by their headers; with no headers it reads them in the
-    sheet's own order: gene, allele, name, sequence, box, WT, mutant, enzyme,
-    made by, last used by, DreamTaq, Phusion, comments.</div>
-  <textarea id="ppText" spellcheck="false" style="margin-top:10px"
-    placeholder="Gene&#9;Allele&#9;Primer name&#9;Sequence&#9;Box #&#9;WT amplicon size&#9;…"></textarea>
-  <div class="ppmap" id="ppMap"></div>
-  <div class="pprev" id="ppPrev"></div>
+  <div class="sub">The same columns as your sheet. Click the first cell and
+    paste — a whole block lands in one go, and a header row in it is recognised
+    and skipped. Type into it like a sheet if you would rather: Tab across,
+    Enter down.</div>
+  <div class="pgrid" id="ppGrid"></div>
   <div class="foot">
     <span class="sub" id="ppCount"></span>
+    <button class="btn sm" id="ppMore" type="button">+ 5 rows</button>
+    <button class="btn sm" id="ppClear" type="button">Clear</button>
     <span class="spacer"></span>
     <button class="btn pri" id="ppAdd" value="save" type="button">Add them</button>
     <button class="btn" value="cancel">Cancel</button>
@@ -5121,139 +5131,178 @@ function splitRow(line, delim){
   return out.map(c => c.trim());
 }
 
-/* Reads the pasted block. Returns the column map it settled on and the rows
- * it made of it, good ones and bad ones together, so the preview can show
- * what will be skipped. */
-function readPastedPrimers(text){
-  const lines = String(text || "").split(/\r?\n/).filter(l => l.trim());
-  if (!lines.length) return {cols:[], rows:[], delim:""};
-  const tabbed = lines.filter(l => l.includes("\t")).length;
-  const commad = lines.filter(l => l.includes(",")).length;
-  const delim = tabbed ? "\t" : (commad > lines.length/2 ? "," : /\s{2,}/);
-  let grid = lines.map(l => splitRow(l, delim));
-  /* the sheet keeps an empty first column; drop it if every row has one */
-  while (grid.length && grid.every(r => r.length > 1 && !r[0])) 
-    grid = grid.map(r => r.slice(1));
-  const width = Math.max(...grid.map(r => r.length));
+/* The window is a small sheet: one column a field, in the order the real
+ * sheet keeps them. Pasting into a cell spreads the block down and right from
+ * there, growing rows as it needs them, and a header row in the paste is
+ * recognised and used to line the columns up rather than written in. */
+const PRI_GRID = [
+  ["gene",  "Gene",        ""],
+  ["allele","Allele",      ""],
+  ["name",  "Primer name", ""],
+  ["seq",   "Sequence",    "seq"],
+  ["box",   "Box #",       ""],
+  ["wt",    "WT amplicon", ""],
+  ["mut",   "Mutant amplicon", ""],
+  ["renz",  "Restriction enzyme", "wide"],
+  ["by",    "Created by",  ""],
+  ["last",  "Last used by",""],
+  ["dream", "DreamTaq Ta", ""],
+  ["phus",  "Phusion Ta",  ""],
+  ["note",  "Comments",    "wide"],
+  ["src",   "Source",      "wide"]
+];
+const PP_ROWS = 6;
 
-  /* a header row names at least two columns we know and holds no sequence */
-  let cols = null;
-  const first = grid[0].map(normHead);
-  const guess = first.map(h => {
-    for (const [k, re] of PRI_HEAD) if (h && re.test(h)) return k;
-    return null;
-  });
-  const named = guess.filter(Boolean);
-  if (new Set(named).size >= 2 && !grid[0].some(looksLikeSeq)){
-    cols = guess; grid = grid.slice(1);
-  } else if (width >= 4){
-    cols = PRI_ORDER.slice(0, width);
-  } else {
-    /* two or three loose columns: find the sequence, the rest is the name */
-    const si = grid[0].findIndex(looksLikeSeq);
-    cols = new Array(width).fill(null);
-    if (si >= 0){
-      cols[si] = "seq";
-      const ni = si === 0 ? 1 : 0;
-      if (width > 1) cols[ni] = "name";
-      if (width > 2) cols[3 - si - ni] = "gene";
-    } else {
-      cols[0] = "name"; if (width > 1) cols[1] = "seq";
-    }
-  }
-  /* a column of pure sequence that nothing claimed is the sequence */
-  if (!cols.includes("seq")){
-    for (let i = 0; i < width; i++){
-      if (grid.some(r => looksLikeSeq(r[i]))){ cols[i] = "seq"; break; }
-    }
-  }
-
-  const rows = grid.map(r => {
-    const d = {};
-    cols.forEach((k, i) => { if (k && r[i]) d[k] = r[i].trim(); });
-    /* a sequence that landed in the wrong column still gets found */
-    if (!d.seq){
-      const s = r.find(looksLikeSeq);
-      if (s) d.seq = s.trim();
-    }
-    if (d.seq) d.seq = d.seq.replace(/\s+/g, "");
-    d.__ok = !!(d.seq && priBases(d.seq).length >= 10);
-    return d;
-  }).filter(d => Object.keys(d).length > 1);
-  return {cols, rows, delim};
+function ppCell(r, c){
+  return $("ppGrid").querySelector(
+    'input[data-r="' + r + '"][data-c="' + c + '"]');
 }
-
-let ppRead = {cols:[], rows:[]};
-function paintPaste(){
-  ppRead = readPastedPrimers($("ppText").value);
-  const {cols, rows} = ppRead;
-  const good = rows.filter(r => r.__ok);
-
-  const LABEL = {name:"Name", seq:"Sequence", gene:"Gene", allele:"Allele",
-    box:"Box", wt:"WT", mut:"Mutant", renz:"Enzyme", dream:"DreamTaq",
-    phus:"Phusion", by:"Made by", last:"Last used", note:"What for",
-    src:"Source"};
-  const map = $("ppMap"); map.textContent = "";
-  cols.forEach((k, i) => {
-    const c = document.createElement("span");
-    c.className = "c" + (k ? "" : " no");
-    c.append(document.createTextNode("col " + (i+1) + " → "));
-    const b = document.createElement("b");
-    b.textContent = k ? LABEL[k] : "ignored";
-    c.append(b);
-    map.append(c);
+function ppRowCount(){
+  return $("ppGrid").querySelectorAll("tbody tr").length;
+}
+function ppAddRow(){
+  const body = $("ppGrid").querySelector("tbody");
+  const r = body.children.length;
+  const tr = document.createElement("tr");
+  const rn = document.createElement("td");
+  rn.className = "rn"; rn.textContent = r + 1;
+  tr.append(rn);
+  PRI_GRID.forEach((col, c) => {
+    const td = document.createElement("td");
+    const i = document.createElement("input");
+    i.className = col[2];
+    i.dataset.r = r; i.dataset.c = c;
+    i.spellcheck = false;
+    i.setAttribute("aria-label", col[1] + ", row " + (r + 1));
+    td.append(i);
+    tr.append(td);
   });
-
-  const prev = $("ppPrev"); prev.textContent = "";
-  if (!rows.length){
-    const s = document.createElement("span");
-    s.className = "none";
-    s.textContent = "Paste the rows above and they will be laid out here first.";
-    prev.append(s);
-    $("ppCount").textContent = "";
-    $("ppAdd").disabled = true;
-    return;
-  }
-  const shown = [...new Set(["name","seq",...cols.filter(Boolean)])]
-    .filter(k => k && rows.some(r => r[k]));
+  body.append(tr);
+  return tr;
+}
+function ppGrow(to){
+  while (ppRowCount() < to) ppAddRow();
+}
+function buildPasteGrid(){
+  const g = $("ppGrid");
+  g.textContent = "";
   const t = document.createElement("table");
+  const head = document.createElement("thead");
   const hr = document.createElement("tr");
-  shown.forEach(k => {
-    const th = document.createElement("th"); th.textContent = LABEL[k] || k;
+  const rn = document.createElement("th");
+  rn.className = "rn"; rn.textContent = "";
+  hr.append(rn);
+  PRI_GRID.forEach(col => {
+    const th = document.createElement("th");
+    th.textContent = col[1];
     hr.append(th);
   });
-  t.append(hr);
-  rows.slice(0, 40).forEach(r => {
-    const tr = document.createElement("tr");
-    if (!r.__ok) tr.className = "bad";
-    shown.forEach(k => {
-      const td = document.createElement("td");
-      if (k === "seq") td.className = "sq";
-      td.textContent = r[k] || "";
-      tr.append(td);
-    });
-    t.append(tr);
-  });
-  prev.append(t);
-
-  const bad = rows.length - good.length;
-  $("ppCount").textContent = good.length
-    + (good.length === 1 ? " primer" : " primers")
-    + (bad ? " · " + bad + " with no sequence, skipped" : "")
-    + (rows.length > 40 ? " · first 40 shown" : "");
-  $("ppAdd").disabled = !good.length;
+  head.append(hr); t.append(head);
+  t.append(document.createElement("tbody"));
+  g.append(t);
+  ppGrow(PP_ROWS);
+  ppCount();
 }
 
-$("priPasteBtn").onclick = () => {
-  $("ppText").value = "";
-  paintPaste();
-  $("priPaste").showModal();
-  setTimeout(()=>$("ppText").focus(), 40);
+/* What the sheet holds, row by row. */
+function ppRows(){
+  const out = [];
+  for (let r = 0; r < ppRowCount(); r++){
+    const d = {};
+    PRI_GRID.forEach((col, c) => {
+      const v = (ppCell(r, c).value || "").trim();
+      if (v) d[col[0]] = v;
+    });
+    if (Object.keys(d).length) out.push(d);
+  }
+  return out;
+}
+function ppCount(){
+  const rows = ppRows();
+  const good = rows.filter(d => d.seq && priBases(d.seq).length >= 10);
+  const bad = rows.length - good.length;
+  $("ppCount").textContent = rows.length
+    ? good.length + (good.length === 1 ? " primer" : " primers")
+      + (bad ? " · " + bad + " without a sequence, skipped" : "")
+    : "";
+  $("ppAdd").disabled = !good.length;
+  $("ppGrid").querySelectorAll("tbody tr").forEach((tr, r) => {
+    const any = PRI_GRID.some((col, c) => (ppCell(r, c).value || "").trim());
+    tr.classList.toggle("has", any);
+  });
+}
+
+/* A paste lands as a block, not as text in one cell. */
+function ppPaste(ev){
+  const inp = ev.target;
+  if (!inp.dataset || inp.dataset.c === undefined) return;
+  const text = (ev.clipboardData || window.clipboardData).getData("text");
+  if (!text || !/[\t\n]/.test(text)) return;   /* one plain value: let it be */
+  ev.preventDefault();
+
+  const lines = text.replace(/\s+$/, "").split(/\r?\n/);
+  const delim = lines.some(l => l.includes("\t")) ? "\t"
+    : (lines.filter(l => l.includes(",")).length > lines.length/2 ? "," : /\s{2,}/);
+  let grid = lines.map(l => splitRow(l, delim));
+  /* the sheet's own empty first column */
+  while (grid.length && grid.every(r => r.length > 1 && !r[0]))
+    grid = grid.map(r => r.slice(1));
+
+  /* a header row tells us which column is which, wherever it was dropped */
+  let cols = null;
+  const guess = grid[0].map(h => {
+    const n = normHead(h);
+    for (const [k, re] of PRI_HEAD) if (n && re.test(n)) return k;
+    return null;
+  });
+  if (new Set(guess.filter(Boolean)).size >= 2 && !grid[0].some(looksLikeSeq)){
+    cols = guess.map(k => {
+      const i = PRI_GRID.findIndex(col => col[0] === k);
+      return i < 0 ? null : i;
+    });
+    grid = grid.slice(1);
+  }
+
+  const r0 = +inp.dataset.r, c0 = +inp.dataset.c;
+  ppGrow(r0 + grid.length + 1);
+  grid.forEach((row, i) => {
+    row.forEach((v, j) => {
+      const c = cols ? cols[j] : c0 + j;
+      if (c == null || c < 0 || c >= PRI_GRID.length) return;
+      const cell = ppCell(r0 + i, c);
+      if (cell) cell.value = String(v || "").trim();
+    });
+  });
+  ppCount();
+  const land = ppCell(Math.min(r0 + grid.length, ppRowCount() - 1), c0);
+  if (land) land.focus();
 };
-$("ppText").addEventListener("input", paintPaste);
-$("ppText").addEventListener("paste", () => setTimeout(paintPaste, 0));
+
+$("priPasteBtn").onclick = () => {
+  buildPasteGrid();
+  $("priPaste").showModal();
+  setTimeout(()=>{ const c = ppCell(0,0); if (c) c.focus(); }, 40);
+};
+$("ppGrid").addEventListener("paste", ppPaste);
+$("ppGrid").addEventListener("input", ev => {
+  ppCount();
+  /* always a spare row waiting at the bottom */
+  if (+ev.target.dataset.r === ppRowCount() - 1 && ev.target.value) ppAddRow();
+});
+$("ppGrid").addEventListener("keydown", ev => {
+  const t = ev.target;
+  if (!t.dataset || t.dataset.c === undefined) return;
+  const r = +t.dataset.r, c = +t.dataset.c;
+  let to = null;
+  if (ev.key === "Enter"){ ppGrow(r + 2); to = ppCell(r + 1, c); }
+  else if (ev.key === "ArrowDown" && r + 1 < ppRowCount()) to = ppCell(r + 1, c);
+  else if (ev.key === "ArrowUp" && r) to = ppCell(r - 1, c);
+  if (to){ ev.preventDefault(); to.focus(); to.select(); }
+});
+$("ppMore").onclick = () => { ppGrow(ppRowCount() + 5); };
+$("ppClear").onclick = () => { buildPasteGrid(); ppCell(0,0).focus(); };
 $("ppAdd").onclick = () => {
-  const good = ppRead.rows.filter(r => r.__ok);
+  const good = ppRows().filter(d => d.seq && priBases(d.seq).length >= 10);
   if (!good.length) return;
   /* whatever target is open is the one being worked on, so rows that name no
    * gene of their own join it */
@@ -5262,6 +5311,7 @@ $("ppAdd").onclick = () => {
   good.forEach((r, i) => {
     const d = {kind:"primer", added: Date.now() + i};
     PRI_ORDER.forEach(k => { if (r[k]) d[k] = r[k]; });
+    d.seq = d.seq.replace(/\s+/g, "");
     if (!d.gene && here) d.gene = here;
     const id = uuid();
     ids.push(id);
