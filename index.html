@@ -664,7 +664,6 @@
   /* the primer box: one line a primer, the numbers you reach for while
    * setting a PCR up, and the sequence a click away from the clipboard */
   #priDlg{max-width:1180px}
-  #priGroups{max-height:88px;overflow:auto;align-content:flex-start}
   #priPaste{max-width:900px}
   /* the shelf of sites: the ones open in a tab all day anyway */
   #tlDlg{max-width:860px}
@@ -793,11 +792,26 @@
   .pritab th.csel .ar{color:var(--panel)}
   .pris.dragging{user-select:none}
   .pris.dragging input{pointer-events:none}
-  .sheetbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 0;
-    padding:7px 10px;border:1px solid var(--accent);border-radius:9px;
-    background:var(--accent-soft)}
-  .sheetbar .what{font-size:12px;color:var(--accent);font-weight:600}
-  .sheetbar[hidden]{display:none}
+  /* the strip a spreadsheet keeps above the grid: whatever cell you are in,
+   * read out whole however narrow its column is, and editable there. Its
+   * height never changes, so nothing under it jumps while you click about. */
+  .cellbar{display:flex;align-items:flex-start;gap:10px;margin:8px 0 0;
+    padding:6px 9px;border:1px solid var(--line);border-radius:9px;
+    background:var(--sunk);height:52px;box-sizing:border-box}
+  .cellbar .where{flex:0 0 auto;font-size:11px;color:var(--faint);font-weight:600;
+    white-space:nowrap;padding-top:7px;min-width:96px}
+  .cellbar textarea{flex:1;min-width:0;resize:none;border:0;background:transparent;
+    color:var(--ink);font:inherit;font-size:12.5px;line-height:1.45;padding:4px 2px;
+    height:100%;overflow:auto}
+  .cellbar textarea:focus{outline:0}
+  .cellbar.seq textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:12px;word-break:break-all}
+  .cellbar.calc textarea{opacity:.7}
+  .cellbar .acts{flex:0 0 auto;display:flex;align-items:center;gap:6px;
+    align-self:center}
+  .cellbar .acts[hidden]{display:none}
+  .cellbar .what{font-size:12px;color:var(--accent);font-weight:600;
+    white-space:nowrap;margin-right:2px}
   .pris .none{display:block;padding:14px 12px;color:var(--faint);font-size:12.5px}
   .prigrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
   .prigrid label{display:block;font-size:11.5px;color:var(--faint);margin-bottom:3px}
@@ -1312,28 +1326,29 @@
 <!-- the primer box: what is in the freezer, what it amplifies, at what Ta -->
 <dialog id="priDlg"><form method="dialog" class="dlg">
   <h2>Primers</h2>
-  <div class="sub">Everything in the boxes, grouped by what it is for. Type
-    straight into the table — it saves as you go. Length, GC and Tm are worked out
-    from the sequence. Click a row number for the whole row, a heading for the
-    whole column, or drag across cells; shift-click takes in everything between.
-    The small arrow beside a heading sorts by it.</div>
-  <div class="field">
-    <label>Targets</label>
-    <div class="protobar" id="priGroups"></div>
-  </div>
+  <div class="sub">Everything in the boxes. Type straight into the table — it
+    saves as you go. Length, GC and Tm are worked out from the sequence. Click a
+    row number for the whole row, a heading for the whole column, or drag across
+    cells; shift-click takes in everything between. The small arrow beside a
+    heading sorts by it. Whatever cell you are in reads out in full in the strip
+    above the table, where it can also be edited.</div>
   <div class="papbar">
     <input id="priSearch" placeholder="Name, gene, sequence, note…">
     <button class="btn sm pri" id="priNew" type="button">+ Primer</button>
     <button class="btn sm" id="priPasteBtn" type="button">Paste a list</button>
     <button class="btn sm" id="priCopyAll" type="button">Copy as TSV</button>
   </div>
-  <div class="sheetbar" id="priSelBar" hidden>
-    <span class="what" id="priSelWhat"></span>
-    <span class="spacer"></span>
-    <button class="btn sm" id="priSelCopy" type="button">Copy</button>
-    <button class="btn sm" id="priSelClear" type="button">Clear cells</button>
-    <button class="btn sm" id="priSelDel" type="button">Remove</button>
-    <button class="btn sm" id="priSelNone" type="button">Deselect</button>
+  <div class="cellbar" id="priCellBar">
+    <span class="where" id="priCellWhere">No cell</span>
+    <textarea id="priCellText" rows="2" spellcheck="false"
+      placeholder="Click a cell and its whole contents show here"></textarea>
+    <span class="acts" id="priSelBar" hidden>
+      <span class="what" id="priSelWhat"></span>
+      <button class="btn sm" id="priSelCopy" type="button">Copy</button>
+      <button class="btn sm" id="priSelClear" type="button">Clear cells</button>
+      <button class="btn sm" id="priSelDel" type="button">Remove</button>
+      <button class="btn sm" id="priSelNone" type="button">Deselect</button>
+    </span>
   </div>
   <div class="pris" id="priList"></div>
   <div class="foot">
@@ -4982,24 +4997,6 @@ function seedPrimers(){
 function paintPrimers(){
   if (!$("priDlg")) return;
   const items = priItems();
-  const groups = priGroups();
-  const loose = items.filter(p => !(p.gene || "").trim()).length;
-
-  const bar = $("priGroups"); bar.textContent = "";
-  const chip = (label, key, n) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "p";
-    if (priGroup === key)
-      b.style.cssText = "border-color:var(--accent);background:var(--accent-soft)";
-    b.append(document.createTextNode(label));
-    const c = document.createElement("span"); c.textContent = n; b.append(c);
-    b.onclick = () => { priGroup = key; paintPrimers(); };
-    bar.append(b);
-  };
-  chip("Everything", "*", items.length);
-  groups.forEach(g => chip(g, g, items.filter(p => (p.gene||"").trim() === g).length));
-  if (loose) chip("No target", "", loose);
 
   const q = priQuery.trim().toLowerCase();
   let shown = items;
@@ -5021,15 +5018,17 @@ function paintPrimers(){
     const s = document.createElement("span");
     s.className = "none";
     s.textContent = items.length
-      ? "Nothing here. Try another target, or clear the search."
+      ? "Nothing matches. Clear the search to see them all."
       : "No primers yet — add the first one.";
     list.append(s);
     priSel = null;
     priPaintSel();
+    priCellNone();
     return;
   }
   list.append(priTable(shown));
   priPaintSel();
+  priCellRefresh();
 }
 
 /* ------------------------------------------------ the list, as a sheet */
@@ -5145,7 +5144,11 @@ function priRow(p, rIdx){
     const inp = document.createElement("input");
     inp.className = "ci";
     inp.value = p[key] || "";
-    inp.title = col[1];
+    const tip = () => {
+      inp.title = inp.value ? col[1] + " — " + inp.value : col[1];
+    };
+    tip();
+    inp.addEventListener("input", tip);
     inp.spellcheck = false;
     let hold = null;
     inp.addEventListener("input", () => {
@@ -5260,6 +5263,7 @@ function priPaintSel(){
 function priSetSel(r0, c0, r1, c1){
   priSel = {r0:r0, c0:c0, r1:r1, c1:c1};
   priPaintSel();
+  priShowCell(r0, c0);
 }
 function priFocusCell(r, c){
   const td = priCellEl(r, Math.min(c, PRI_TABLE.length - 1));
@@ -5325,6 +5329,89 @@ function priSelRemove(){
     "Undo", () => { gone.forEach(e => save("primers", e[0], e[1])); paintPrimers(); });
   paintPrimers();
 }
+
+/* Whatever cell you are in, said in full above the table. A column can be
+ * narrower than what is in it; this is where the rest of it lives, and it
+ * writes back into the cell as you type. */
+let priCellAt = null, priCellEcho = false;
+
+function priCellCol(c){
+  return c < PRI_TABLE.length ? PRI_TABLE[c] : PRI_CALC[c - PRI_TABLE.length];
+}
+/* the strip keeps its height; long text scrolls inside it */
+function priCellGrow(){
+  const t = $("priCellText");
+  if (t) t.scrollTop = 0;
+}
+function priShowCell(r, c){
+  const bar = $("priCellBar"), t = $("priCellText");
+  if (!bar || !t) return;
+  const td = priCellEl(r, c);
+  if (!td){ priCellNone(); return; }
+  const i = td.querySelector("input");
+  const col = priCellCol(c);
+  priCellAt = {r:r, c:c};
+  $("priCellWhere").textContent = (col ? col[1] : "") + " \u00b7 row " + (r + 1);
+  priCellEcho = true;
+  t.value = i ? i.value : td.textContent;
+  priCellEcho = false;
+  t.readOnly = !i;
+  bar.classList.toggle("seq", (col || [])[0] === "seq");
+  bar.classList.toggle("calc", !i);
+  priCellGrow();
+}
+function priCellNone(){
+  const bar = $("priCellBar"), t = $("priCellText");
+  if (!bar || !t) return;
+  priCellAt = null;
+  $("priCellWhere").textContent = "No cell";
+  priCellEcho = true; t.value = ""; priCellEcho = false;
+  t.readOnly = true;
+  bar.classList.remove("seq", "calc");
+  priCellGrow();
+}
+/* after a repaint the same cell is still the one being read */
+function priCellRefresh(){
+  if (!priCellAt) return priCellNone();
+  if (document.activeElement === $("priCellText")) return;
+  priShowCell(priCellAt.r, priCellAt.c);
+}
+
+$("priList").addEventListener("focusin", ev => {
+  const td = ev.target.closest && ev.target.closest("td[data-c]");
+  if (td) priShowCell(+td.dataset.r, +td.dataset.c);
+});
+/* typing in a cell keeps the strip in step, and the other way about */
+$("priList").addEventListener("input", ev => {
+  const td = ev.target.closest && ev.target.closest("td[data-c]");
+  if (!td || !priCellAt) return;
+  if (+td.dataset.r !== priCellAt.r || +td.dataset.c !== priCellAt.c) return;
+  priCellEcho = true;
+  $("priCellText").value = ev.target.value;
+  priCellEcho = false;
+  priCellGrow();
+});
+$("priCellText").addEventListener("input", () => {
+  priCellGrow();
+  if (priCellEcho || !priCellAt) return;
+  const td = priCellEl(priCellAt.r, priCellAt.c);
+  const i = td && td.querySelector("input");
+  if (!i) return;
+  i.value = $("priCellText").value;
+  i.dispatchEvent(new Event("input", {bubbles:true}));
+});
+$("priCellText").addEventListener("keydown", ev => {
+  if (ev.key === "Enter" && !ev.shiftKey){
+    ev.preventDefault();
+    const at = priCellAt;
+    $("priCellText").blur();
+    if (at){
+      const td = priCellEl(at.r, at.c);
+      const i = td && td.querySelector("input");
+      if (i) i.focus();
+    }
+  }
+});
 
 $("priList").addEventListener("mousedown", ev => {
   const rn = ev.target.closest("td.rn");
