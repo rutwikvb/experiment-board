@@ -663,7 +663,7 @@
   #papDlg .paps select{max-width:150px}
   /* the primer box: one line a primer, the numbers you reach for while
    * setting a PCR up, and the sequence a click away from the clipboard */
-  #priDlg{max-width:980px}
+  #priDlg{max-width:1180px}
   #priGroups{max-height:88px;overflow:auto;align-content:flex-start}
   #priPaste{max-width:900px}
   /* the shelf of sites: the ones open in a tab all day anyway */
@@ -737,29 +737,37 @@
     word-break:break-all;max-width:300px}
   .pprev tr.bad td{color:var(--faint)}
   .pprev .none{padding:12px;color:var(--faint);font-size:12.5px;display:block}
-  .pris{max-height:min(52vh,460px);overflow:auto;border:1px solid var(--line);
+  .pris{max-height:min(58vh,520px);overflow:auto;border:1px solid var(--line);
     border-radius:8px;margin-bottom:10px}
-  .pris .pz{display:flex;gap:10px;align-items:flex-start;padding:8px 10px}
-  .pris .pz+.pz{border-top:1px solid var(--line)}
-  .pris .pz:hover{background:var(--accent-soft)}
-  .pris .nm{flex:none;width:112px;font-size:12.5px;font-weight:600;color:var(--ink);
-    word-break:break-word}
-  .pris .nm span{display:block;font-weight:400;font-size:11px;color:var(--faint);
-    margin-top:1px}
-  .pris .mid{flex:1;min-width:0}
-  .pris .sq{display:inline-block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
-    font-size:12px;line-height:1.35;color:var(--ink);word-break:break-all;cursor:copy;
-    border:0;background:transparent;padding:0;text-align:left}
-  .pris .sq:hover{color:var(--accent);text-decoration:underline}
-  .pris .meta{display:block;font-size:11.5px;color:var(--faint);margin-top:2px;
-    word-break:break-word}
-  .pris .nt{display:block;font-size:12px;color:var(--ink);opacity:.8;margin-top:2px;
-    cursor:text}
-  .pris .side{display:flex;gap:3px;align-items:center;flex:none}
-  .pris .x{border:0;background:transparent;color:var(--faint);font-size:13px;
+  table.pritab{border-collapse:separate;border-spacing:0;width:max-content;
+    min-width:100%;font-size:12px}
+  .pritab th{position:sticky;top:0;z-index:2;background:var(--sunk);color:var(--faint);
+    font-weight:600;font-size:11px;text-align:left;white-space:nowrap;padding:6px 8px;
+    border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
+  .pritab th:hover{color:var(--accent)}
+  .pritab th .ar{opacity:.6;font-size:9px;margin-left:3px}
+  .pritab td{padding:0;border-bottom:1px solid var(--line);vertical-align:middle}
+  .pritab tbody tr:hover td{background:var(--accent-soft)}
+  .pritab input.ci{width:100%;box-sizing:border-box;border:0;background:transparent;
+    color:var(--ink);font:inherit;padding:5px 8px}
+  .pritab input.ci:focus{outline:2px solid var(--accent);outline-offset:-2px;
+    background:var(--sunk)}
+  .pritab .c-name input{font-weight:600;width:118px}
+  .pritab .c-gene input{width:150px}
+  .pritab .c-allele input{width:94px}
+  .pritab .c-seq input{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:11.5px;width:290px}
+  .pritab .c-note input{width:240px}
+  .pritab .c-src input{width:190px}
+  .pritab .c-renz input{width:98px}
+  .pritab .c-sm input{width:64px}
+  .pritab td.num{padding:5px 8px;color:var(--faint);white-space:nowrap;text-align:right;
+    font-variant-numeric:tabular-nums}
+  .pritab td.act{white-space:nowrap;padding:0 6px 0 2px}
+  .pritab .x{border:0;background:transparent;color:var(--faint);font-size:13px;
     line-height:1;padding:3px 5px;border-radius:6px;cursor:pointer}
-  .pris .x:hover{background:var(--accent-soft);color:var(--accent)}
-  .pris .x.del:hover{background:var(--stale);color:#fff}
+  .pritab .x:hover{background:var(--accent-soft);color:var(--accent)}
+  .pritab .x.del:hover{background:var(--stale);color:#fff}
   .pris .none{display:block;padding:14px 12px;color:var(--faint);font-size:12.5px}
   .prigrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
   .prigrid label{display:block;font-size:11.5px;color:var(--faint);margin-bottom:3px}
@@ -1274,8 +1282,9 @@
 <!-- the primer box: what is in the freezer, what it amplifies, at what Ta -->
 <dialog id="priDlg"><form method="dialog" class="dlg">
   <h2>Primers</h2>
-  <div class="sub">Everything in the boxes, grouped by what it is for. Click a
-    sequence to copy it. Length, GC and Tm are worked out as you go.</div>
+  <div class="sub">Everything in the boxes, grouped by what it is for. Type
+    straight into the table — it saves as you go. Length, GC and Tm are worked out
+    from the sequence; click a heading to sort.</div>
   <div class="field">
     <label>Targets</label>
     <div class="protobar" id="priGroups"></div>
@@ -1375,6 +1384,7 @@
     <div class="wide"><label>Name</label><input id="pf_name" placeholder="RB74"></div>
     <div class="wide"><label>Gene / target</label><input id="pf_gene" placeholder="cep-1"></div>
     <div class="all"><label>Sequence 5′→3′</label><input id="pf_seq" class="seq" placeholder="ACGT…"></div>
+    <div class="all"><label>Comments</label><input id="pf_note"></div>
     <div><label>Allele</label><input id="pf_allele" placeholder="gk138"></div>
     <div><label>Box #</label><input id="pf_box"></div>
     <div><label>WT amplicon</label><input id="pf_wt"></div>
@@ -1382,9 +1392,6 @@
     <div><label>Restriction enzyme</label><input id="pf_renz"></div>
     <div><label>DreamTaq Ta</label><input id="pf_dream"></div>
     <div><label>Phusion Ta</label><input id="pf_phus"></div>
-    <div><label>Made by</label><input id="pf_by"></div>
-    <div><label>Last used by</label><input id="pf_last"></div>
-    <div class="all"><label>What it is for</label><input id="pf_note"></div>
     <div class="all"><label>Source / reference</label><input id="pf_src"></div>
   </div>
   <div class="foot">
@@ -1531,7 +1538,7 @@ function refresh(){
   fillTemplateList();
   if ($("cellDlg") && $("cellDlg").open){ paintCellProtocols(); paintCellPapers(); }
   if ($("papDlg") && $("papDlg").open) paintPapers();
-  if ($("priDlg") && $("priDlg").open) paintPrimers();
+  if ($("priDlg") && $("priDlg").open && !priBusy()) paintPrimers();
   if ($("tlDlg") && $("tlDlg").open) paintTools();
 }
 
@@ -4902,22 +4909,6 @@ function priStats(seq){
                            : 64.9 + 41*(gc - 16.4)/b.length;
   return {n: b.length, gc: Math.round(100*gc/b.length), tm: Math.round(tm*10)/10};
 }
-function priLine(p){
-  const s = priStats(p.seq);
-  const bits = [];
-  if (s) bits.push(s.n + " nt", s.gc + "% GC", "Tm ≈ " + s.tm + "°C");
-  if (p.allele) bits.push(p.allele);
-  if (p.wt && p.wt !== "-") bits.push("WT " + p.wt);
-  if (p.mut && p.mut !== "-") bits.push("mut " + p.mut);
-  if (p.renz) bits.push(p.renz);
-  if (p.dream) bits.push("DreamTaq " + p.dream + "°C");
-  if (p.phus) bits.push("Phusion " + p.phus + "°C");
-  if (p.box) bits.push("box " + p.box);
-  if (p.by) bits.push(p.by);
-  if (p.last) bits.push("last used by " + p.last);
-  return bits.join(" · ");
-}
-
 /* The sheet the primers came from is the record; this brings it over once,
  * and leaves a marker so it never lands twice. */
 function seedPrimers(){
@@ -4926,7 +4917,9 @@ function seedPrimers(){
   save("primers", "seed-v1", {kind:"seed", at: Date.now()});
   PRIMER_SEED.forEach((row, i) => {
     const d = {kind:"primer", added: Date.now() + i};
-    PRIMER_COLS.forEach((k, j) => { if (row[j]) d[k] = row[j]; });
+    PRIMER_COLS.forEach((k, j) => {
+      if (row[j] && k !== "by" && k !== "last") d[k] = row[j];
+    });
     save("primers", uuid(), d);
   });
 }
@@ -4961,7 +4954,7 @@ function paintPrimers(){
   } else if (priGroup !== "*"){
     shown = items.filter(p => (p.gene || "").trim() === priGroup);
   }
-  shown = shown.slice().sort((a,b)=>(a.added||0)-(b.added||0));
+  shown = shown.slice().sort(priCmp);
 
   $("priCount").textContent = shown.length === items.length
     ? items.length + (items.length === 1 ? " primer" : " primers")
@@ -4977,57 +4970,148 @@ function paintPrimers(){
     list.append(s);
     return;
   }
-  shown.forEach(p => list.append(priRow(p)));
+  list.append(priTable(shown));
+}
+
+/* ------------------------------------------------ the list, as a sheet */
+/* Every cell is an input that writes straight to the record, so a letter can
+ * be fixed without opening anything. The headings sort; the box above still
+ * narrows the rows. "Comments" sits next to the sequence because that is the
+ * pair you read together. */
+const PRI_TABLE = [
+  ["name",   "Name",     "c-name"],
+  ["gene",   "Gene",     "c-gene"],
+  ["allele", "Allele",   "c-allele"],
+  ["seq",    "Sequence", "c-seq"],
+  ["note",   "Comments", "c-note"],
+  ["box",    "Box #",    "c-sm"],
+  ["wt",     "WT",       "c-sm"],
+  ["mut",    "Mut",      "c-sm"],
+  ["renz",   "Enzyme",   "c-renz"],
+  ["dream",  "DreamTaq", "c-sm"],
+  ["phus",   "Phusion",  "c-sm"],
+  ["src",    "Source",   "c-src"]
+];
+/* worked out from the sequence, never typed */
+const PRI_CALC = [["n", "nt"], ["gc", "GC%"], ["tm", "Tm"]];
+let priSort = "", priDesc = false;
+
+/* A repaint while the cursor is in a cell would take that cell away
+ * mid-word, so the table stands still until the focus leaves it. */
+function priBusy(){
+  const t = $("priTab");
+  return !!(t && t.contains(document.activeElement));
+}
+
+function priCmp(a, b){
+  if (!priSort) return (a.added || 0) - (b.added || 0);
+  let x, y;
+  if (PRI_CALC.some(c => c[0] === priSort)){
+    const sa = priStats(a.seq), sb = priStats(b.seq);
+    x = sa ? sa[priSort] : -Infinity;
+    y = sb ? sb[priSort] : -Infinity;
+  } else {
+    x = String(a[priSort] || "").toLowerCase();
+    y = String(b[priSort] || "").toLowerCase();
+  }
+  const d = x < y ? -1 : x > y ? 1 : 0;
+  return priDesc ? -d : d;
+}
+
+function priTable(shown){
+  const tab = document.createElement("table");
+  tab.className = "pritab";
+  tab.id = "priTab";
+  const hr = document.createElement("tr");
+  const head = (key, label) => {
+    const th = document.createElement("th");
+    th.append(document.createTextNode(label));
+    if (priSort === key){
+      const ar = document.createElement("span");
+      ar.className = "ar";
+      ar.textContent = priDesc ? "\u25bc" : "\u25b2";
+      th.append(ar);
+    }
+    th.onclick = () => {
+      if (priSort === key) priDesc = !priDesc;
+      else { priSort = key; priDesc = false; }
+      paintPrimers();
+    };
+    hr.append(th);
+  };
+  PRI_TABLE.forEach(c => head(c[0], c[1]));
+  PRI_CALC.forEach(c => head(c[0], c[1]));
+  hr.append(document.createElement("th"));
+  const thead = document.createElement("thead");
+  thead.append(hr);
+  tab.append(thead);
+  const tb = document.createElement("tbody");
+  shown.forEach(p => tb.append(priRow(p)));
+  tab.append(tb);
+  return tab;
 }
 
 function priRow(p){
-  const row = document.createElement("div");
-  row.className = "pz";
+  const row = document.createElement("tr");
+  const calc = {};
+  const redraw = () => {
+    const s = priStats(p.seq) || {};
+    PRI_CALC.forEach(c => {
+      calc[c[0]].textContent = s[c[0]] == null ? "" : s[c[0]];
+    });
+  };
 
-  const nm = document.createElement("div");
-  nm.className = "nm";
-  nm.append(document.createTextNode(p.name || "—"));
-  if (p.gene){
-    const g = document.createElement("span");
-    g.textContent = p.gene;
-    nm.append(g);
-  }
-  row.append(nm);
+  PRI_TABLE.forEach(col => {
+    const key = col[0];
+    const td = document.createElement("td");
+    td.className = col[2];
+    const inp = document.createElement("input");
+    inp.className = "ci";
+    inp.value = p[key] || "";
+    inp.title = col[1];
+    inp.spellcheck = false;
+    let hold = null;
+    inp.addEventListener("input", () => {
+      p[key] = inp.value;
+      if (key === "seq") redraw();
+      clearTimeout(hold);
+      hold = setTimeout(() => {
+        const v = key === "seq" ? inp.value.replace(/\s+/g, "") : inp.value.trim();
+        p[key] = v;
+        const d = {}; d[key] = v;
+        patch("primers", p.id, d);
+      }, 500);
+    });
+    inp.addEventListener("keydown", ev => {
+      if (ev.key === "Enter"){ ev.preventDefault(); inp.blur(); }
+    });
+    td.append(inp);
+    row.append(td);
+  });
 
-  const mid = document.createElement("div"); mid.className = "mid";
-  const sq = document.createElement("button");
-  sq.type = "button"; sq.className = "sq";
-  sq.textContent = p.seq || "—";
-  sq.title = "Copy the sequence";
-  sq.onclick = async () => {
+  PRI_CALC.forEach(c => {
+    const td = document.createElement("td");
+    td.className = "num";
+    calc[c[0]] = td;
+    row.append(td);
+  });
+  redraw();
+
+  const act = document.createElement("td");
+  act.className = "act";
+
+  const cp = document.createElement("button");
+  cp.type = "button"; cp.className = "x"; cp.textContent = "⧉";
+  cp.title = "Copy the sequence";
+  cp.onclick = async () => {
     if (!p.seq) return;
     try {
       await navigator.clipboard.writeText(p.seq);
       toast((p.name || "Sequence") + " copied.");
     } catch(e){
-      alertish("Clipboard blocked — open the primer and copy it from the box.");
+      alertish("Clipboard blocked — select the sequence in the cell and copy it.");
     }
   };
-  mid.append(sq);
-
-  const line = priLine(p);
-  if (line){
-    const m = document.createElement("span");
-    m.className = "meta"; m.textContent = line;
-    mid.append(m);
-  }
-  const tail = [p.note, p.src].filter(Boolean).join(" — ");
-  const nt = document.createElement("span");
-  nt.className = "nt";
-  nt.textContent = tail || "";
-  if (tail) mid.append(nt);
-  row.append(mid);
-
-  const side = document.createElement("div"); side.className = "side";
-  const ed = document.createElement("button");
-  ed.type = "button"; ed.className = "x"; ed.textContent = "✎";
-  ed.title = "Edit this primer";
-  ed.onclick = () => openPrimer(p);
   const del = document.createElement("button");
   del.type = "button"; del.className = "x del"; del.textContent = "×";
   del.title = "Remove this primer";
@@ -5037,15 +5121,15 @@ function priRow(p){
     toast((p.name || "Primer") + " removed", "Undo",
       () => save("primers", p.id, snap));
   };
-  side.append(ed, del);
-  row.append(side);
+  act.append(cp, del);
+  row.append(act);
   return row;
 }
 
 /* One window for adding and for editing: empty means a new one. */
 let priCtx = null;
-const PRI_FIELDS = ["name","gene","seq","allele","box","wt","mut","renz",
-                    "dream","phus","by","last","note","src"];
+const PRI_FIELDS = ["name","gene","seq","note","allele","box","wt","mut","renz",
+                    "dream","phus","src"];
 function priShowStats(){
   const s = priStats($("pf_seq").value);
   $("priStats").textContent = s
@@ -5103,14 +5187,12 @@ const PRI_HEAD = [
   ["renz",  /^(restriction)?enzyme|^re$|digest/],
   ["dream", /dreamtaq|^dream/],
   ["phus",  /phusion|^phus/],
-  ["last",  /lastused|^last/],
-  ["by",    /createdby|^madeby|^by$|^author|^who/],
   ["note",  /comment|note|purpose|descript|^for$|^what/],
   ["src",   /source|^ref|reference|origin/]
 ];
 /* The order the sheet itself keeps, used when no header row is pasted. */
-const PRI_ORDER = ["gene","allele","name","seq","box","wt","mut","renz","by",
-                   "last","dream","phus","note","src"];
+const PRI_ORDER = ["gene","allele","name","seq","note","box","wt","mut","renz",
+                   "dream","phus","src"];
 const normHead = h => String(h||"").toLowerCase().replace(/[^a-z0-9]/g, "");
 const looksLikeSeq = v => {
   const s = String(v||"").trim();
@@ -5140,15 +5222,13 @@ const PRI_GRID = [
   ["allele","Allele",      ""],
   ["name",  "Primer name", ""],
   ["seq",   "Sequence",    "seq"],
+  ["note",  "Comments",    "wide"],
   ["box",   "Box #",       ""],
   ["wt",    "WT amplicon", ""],
   ["mut",   "Mutant amplicon", ""],
   ["renz",  "Restriction enzyme", "wide"],
-  ["by",    "Created by",  ""],
-  ["last",  "Last used by",""],
   ["dream", "DreamTaq Ta", ""],
   ["phus",  "Phusion Ta",  ""],
-  ["note",  "Comments",    "wide"],
   ["src",   "Source",      "wide"]
 ];
 const PP_ROWS = 6;
@@ -5326,12 +5406,12 @@ $("ppAdd").onclick = () => {
 };
 
 $("priCopyAll").onclick = async () => {
-  const head = ["Name","Gene","Allele","Sequence","Length","GC%","Tm","WT","Mutant",
-                "Enzyme","DreamTaq Ta","Phusion Ta","Box","By","For","Source"];
+  const head = ["Name","Gene","Allele","Sequence","Comments","Length","GC%","Tm",
+                "WT","Mutant","Enzyme","DreamTaq Ta","Phusion Ta","Box","Source"];
   const rows = priItems().map(p => {
     const s = priStats(p.seq) || {n:"", gc:"", tm:""};
-    return [p.name, p.gene, p.allele, p.seq, s.n, s.gc, s.tm, p.wt, p.mut,
-            p.renz, p.dream, p.phus, p.box, p.by, p.note, p.src]
+    return [p.name, p.gene, p.allele, p.seq, p.note, s.n, s.gc, s.tm, p.wt, p.mut,
+            p.renz, p.dream, p.phus, p.box, p.src]
       .map(v => String(v == null ? "" : v).replace(/[\t\n]/g, " "));
   });
   try {
