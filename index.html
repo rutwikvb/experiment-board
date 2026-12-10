@@ -631,10 +631,11 @@
   .protobar .none{color:var(--faint);font-size:12.5px;padding:5px 0}
   /* a track's folder on disk: one place for everything the experiment made */
   .fold{margin-left:5px;font-size:10px;line-height:1;border:0;background:none;
-    padding:0 1px;cursor:pointer;opacity:.75;filter:grayscale(.35)}
+    padding:0 1px;cursor:pointer;opacity:.3;filter:grayscale(1)}
   .fold:hover{opacity:1;filter:none}
-  .fold.none{opacity:0}
-  .row:hover .fold.none{opacity:.55}
+  .fold.none{opacity:1;filter:none}
+  .fold.none::after{content:"";display:inline-block;width:4px;height:4px;
+    margin:0 0 5px 2px;border-radius:50%;background:var(--f2);vertical-align:middle}
   .pathbox{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;
     background:rgba(127,127,127,.10);border:1px solid var(--line);
     border-radius:6px;padding:7px 9px;word-break:break-all;margin:0 0 10px}
@@ -648,6 +649,48 @@
   .gath b{font-weight:600;font-size:13px}
   .gath span{font-size:11.5px;color:var(--muted);display:block;margin-top:1px}
   .loose{color:var(--f2);font-size:11.5px;margin:-4px 0 10px}
+
+  /* ---- the groups layer: the same tracks as cards, pushed into piles ---- */
+  #grpDlg{max-width:1180px}
+  .grpwrap{display:flex;flex-direction:column;gap:11px;
+    max-height:min(66vh,600px);overflow:auto;padding:2px}
+  .gbox{border:1px solid var(--line);border-radius:11px;padding:9px 11px 11px;
+    background:var(--sunk)}
+  .gbox.over{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+  .gbox.loose{background:none;border-style:dashed}
+  .gh{display:flex;align-items:baseline;gap:9px;margin:0 0 8px}
+  .gh .gn{font-weight:600;font-size:13.5px;border:0;background:none;
+    color:var(--ink);padding:1px 4px;border-radius:5px;cursor:text}
+  .gh .gn:hover{background:rgba(127,127,127,.15)}
+  .gh .gs{font-size:11.5px;color:var(--muted)}
+  .gh .spacer{flex:1}
+  .gh .gx{border:0;background:none;color:var(--faint);cursor:pointer;
+    font-size:14px;line-height:1;padding:0 2px}
+  .gh .gx:hover{color:var(--f2)}
+  .gbar{height:3px;border-radius:2px;background:rgba(127,127,127,.22);
+    margin:0 0 9px;overflow:hidden}
+  .gbar i{display:block;height:100%;background:var(--accent)}
+  .gcards{display:flex;flex-wrap:wrap;gap:7px;min-height:42px;
+    align-content:flex-start}
+  .gcard{width:152px;border:1px solid var(--line);border-radius:9px;
+    padding:7px 8px;background:var(--panel);cursor:grab;position:relative;
+    font-size:12px;line-height:1.35}
+  .gcard:active{cursor:grabbing}
+  .gcard.drag{opacity:.35}
+  .gcard.ghost{position:fixed;z-index:9999;pointer-events:none;opacity:.95;
+    box-shadow:0 12px 26px rgba(0,0,0,.32);transform:rotate(-1.5deg)}
+  .gcards{user-select:none;-webkit-user-select:none}
+  .gcard .cn{font-weight:600;display:-webkit-box;-webkit-line-clamp:2;
+    -webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;
+    padding-right:12px}
+  .gcard .cm{font-size:10.5px;color:var(--muted);margin-top:3px}
+  .gcard .cs{font-size:9.5px;text-transform:uppercase;letter-spacing:.05em;
+    color:var(--faint);margin-top:2px}
+  .gcard .cb{height:2px;border-radius:1px;background:rgba(127,127,127,.25);
+    margin-top:5px;overflow:hidden}
+  .gcard .cb i{display:block;height:100%;background:var(--accent)}
+  .gcard .fold{position:absolute;top:5px;right:5px;margin:0}
+  .gempty{font-size:11.5px;color:var(--faint);padding:11px 2px}
 
   /* the paper library: folders of links, nothing heavier */
   .paps{max-height:330px;overflow:auto;border:1px solid var(--line);
@@ -996,6 +1039,8 @@
             <label><input type="checkbox" data-s="closed">closed<i></i></label>
           </div>
           <button class="btn sm" id="addLane">+ track</button>
+          <button class="btn sm" id="grpBtn"
+            title="See every track as a card and push them into groups">Groups</button>
         </div>
         <div class="scroll" id="scroll">
           <div class="grid" id="grid"></div>
@@ -1258,12 +1303,10 @@
   </div>
   <div class="field">
     <label>Folder</label>
-    <input id="laneFolder" placeholder="e.g. ~/Experiments/2026-12-10_met-2-skew">
-    <div class="sub">One folder for this experiment — gels, sheets,
-      calculations, mistakes, changes. A page cannot make a folder, so the board
-      hands you the command.
-      <button class="btn sm" id="laneFolderSuggest" type="button">Suggest a path</button>
-      <button class="btn sm" id="laneFolderCopy" type="button">Copy mkdir</button></div>
+    <input id="laneFolder" placeholder="where you put it — a path, or just a word">
+    <div class="sub">Where this experiment’s gels, sheets, calculations,
+      mistakes and changes are kept. Make the folder yourself; this is only a
+      note of where it went, so the track stops asking.</div>
   </div>
   <div class="field" id="laneStateField">
     <label>State</label>
@@ -1280,6 +1323,22 @@
     <button class="btn" id="laneDelete" value="delete" type="button">Delete track</button>
     <span class="spacer"></span>
     <button class="btn" value="cancel">Cancel</button>
+  </div>
+</form></dialog>
+
+<!-- the groups layer: every track as a card, pushed into piles by hand -->
+<dialog id="grpDlg"><form method="dialog" class="dlg">
+  <h2>Groups</h2>
+  <div class="sub">Every track in this project, as a card. Drag one onto a group
+    to say it belongs with the others — replicates of the same experiment,
+    one question asked several ways, a figure’s worth of work. Each group
+    counts what is in it, so you can see how many times a thing has actually
+    been done. Nothing here changes a track’s plan.</div>
+  <div class="grpwrap" id="grpWrap"></div>
+  <div class="foot">
+    <button class="btn" id="grpNew" type="button">+ group</button>
+    <span class="spacer"></span>
+    <button class="btn pri" value="close">Done</button>
   </div>
 </form></dialog>
 
@@ -1510,6 +1569,7 @@
 /* ---------------------------------------------------------------- state */
 const WARM = 3, STALE = 8;
 let db = null, uid = null;
+let groups = [];
 let lanes = [], entries = [], templates = [], boards = [], supplies = [],
     papers = [], primers = [], tools = [];
 let curBoard = null;        // id of the project tab in view
@@ -1591,7 +1651,7 @@ function laneStatus(id){
    or using another browser means starting over. */
 const KEY = "experiment-board-v1";
 let bank = {boards:{}, lanes:{}, entries:{}, templates:{}, supplies:{},
-            papers:{}, primers:{}, tools:{}};
+            papers:{}, primers:{}, tools:{}, groups:{}};
 
 function load(){
   let raw = null;
@@ -1599,7 +1659,7 @@ function load(){
   if (raw){
     try {
       const parsed = JSON.parse(raw);
-      for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools"])
+      for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools","groups"])
         bank[c] = parsed[c] || {};
     } catch(e){ console.error("Saved data could not be read", e); }
   }
@@ -1634,6 +1694,7 @@ function refresh(){
   papers = list("papers");
   primers = list("primers");
   tools = list("tools");
+  groups = list("groups");
   ready = {boards:true, lanes:true, entries:true};
   paint();
   fillTemplateList();
@@ -1641,6 +1702,7 @@ function refresh(){
   if ($("papDlg") && $("papDlg").open) paintPapers();
   if ($("priDlg") && $("priDlg").open && !priBusy()) paintPrimers();
   if ($("tlDlg") && $("tlDlg").open) paintTools();
+  if ($("grpDlg") && $("grpDlg").open) paintGroups();
 }
 
 async function boot(){ load(); await restoreFileLink(); }
@@ -1753,7 +1815,7 @@ async function reconnectFile(){
   const text = await (await fileHandle.getFile()).text();
   try {
     const parsed = JSON.parse(text);
-    for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools"])
+    for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools","groups"])
       bank[c] = parsed[c] || {};
     persist(); refresh();
   } catch(e){}
@@ -1772,7 +1834,7 @@ async function restoreFileLink(){
   if (state === "granted"){
     try {
       const parsed = JSON.parse(await (await h.getFile()).text());
-      for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools"])
+      for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools","groups"])
         bank[c] = parsed[c] || {};
       persist(); refresh();
     } catch(e){}
@@ -2021,7 +2083,7 @@ async function importAll(file){
     "Replace");
   if (!ok) return;
   const before = JSON.parse(JSON.stringify(bank));
-  for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools"]) bank[c] = parsed[c] || {};
+  for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools","groups"]) bank[c] = parsed[c] || {};
   persist(); refresh();
   pushUndo("Restored a backup", async () => { bank = before; persist(); refresh(); });
 }
@@ -4167,65 +4229,40 @@ $("boardDlg").addEventListener("close", ()=>{
 /* ------------------------------------------------- a track's own folder
    A track is one experiment, and everything it produces — gels, sheets,
    calculations, the note about the day the dilution was wrong — belongs in
-   one folder. A page has no reach into the disk, so the board cannot make
-   that folder or look inside it. It does the two things it can, at the two
-   moments that matter: it asks for the path the moment a track is made, and
-   it will not let a track be closed until you have said, item by item, that
-   the material is actually in there. */
-const FOLD_BASE = "board-folder-base";
-function folderBase(){
-  try { return localStorage.getItem(FOLD_BASE) || ""; } catch(e){ return ""; }
+   one folder. A page has no reach into the disk: it cannot make that folder,
+   look inside it, or sensibly guess where it should go. So it does not try.
+   It carries a mark instead. The mark is loud while a track has nowhere
+   gathered and goes quiet once you say it has, and the gather before closing
+   asks the rest. Making the folder is yours. */
+function askFolder(lane){
+  return askText("Where is \u201c" + lane.name + "\u201d kept?",
+    "Make the folder yourself, wherever it belongs, then say where it went \u2014 "
+    + "a path, or just a word like \u201con the NAS\u201d. Nothing is read from it; "
+    + "the board only needs to know it exists, so it can stop reminding you.",
+    (lane.folder||"").trim())
+    .then(p => { if (p) return patch("lanes", lane.id, {folder:p}); });
 }
-/* Remember the parent, not the track's own folder, so the next track is
-   offered a path beside this one rather than inside it. */
-function setFolderBase(p){
-  const cut = p.replace(/\/+$/,"").lastIndexOf("/");
-  if (cut > 0) { try { localStorage.setItem(FOLD_BASE, p.slice(0,cut)); } catch(e){} }
-}
-function folderSlug(name){
-  return (name||"track").toLowerCase().replace(/[^a-z0-9]+/g,"-")
-         .replace(/^-+|-+$/g,"").slice(0,44) || "track";
-}
-function suggestFolder(name){
-  return (folderBase() || "~/Experiments") + "/" + todayIso() + "_" + folderSlug(name);
-}
-function mkdirLine(path){
-  return 'mkdir -p "' + path.replace(/"/g,'\\"') + '"/{raw,gels,analysis,notes}';
-}
-async function toClip(text, good){
-  try { await navigator.clipboard.writeText(text); toast(good); }
-  catch(e){ toast("Clipboard blocked — " + text); }
-}
-async function askFolder(lane){
-  const want = (lane.folder||"").trim() || suggestFolder(lane.name);
-  const p = await askText("Where will “" + lane.name + "” live?",
-    "One folder for this experiment. Every gel, sheet, calculation, mistake and "
-    + "change goes in it as it happens, so that nothing has to be hunted for "
-    + "when the track closes. Paste the path you want — the command to make "
-    + "it goes on your clipboard.", want);
-  if (!p){
-    toast("No folder yet — the track will ask again before it closes");
-    return;
-  }
-  await patch("lanes", lane.id, {folder:p});
-  setFolderBase(p);
-  await toClip(mkdirLine(p), "Folder noted — mkdir copied, paste it in Terminal");
-}
+/* Loud when there is nowhere, quiet once there is: the mark is the whole
+   point of it, so an empty track wears it plainly instead of on hover. */
 function folderButton(l){
   const b = document.createElement("button");
   b.type = "button";
   b.className = "fold" + (l.folder ? "" : " none");
   b.textContent = "\uD83D\uDCC1";
-  b.title = l.folder ? "Folder: " + l.folder + "  — click to copy the path"
-                     : "No folder for this track — click to set one";
+  b.title = l.folder
+    ? "Kept in: " + l.folder + "  \u2014 click to change it"
+    : "Nothing gathered for this track yet \u2014 click once you have made its folder";
   b.onmousedown = ev => ev.stopPropagation();
   b.onclick = ev => {
     ev.stopPropagation();
-    const cur = lanes.find(x=>x.id===l.id) || l;
-    if (!(cur.folder||"").trim()) return askFolder(cur);
-    toClip(cur.folder, "Path copied — " + cur.folder);
+    askFolder(lanes.find(x=>x.id===l.id) || l);
   };
   return b;
+}
+
+async function toClip(text, good){
+  try { await navigator.clipboard.writeText(text); toast(good); }
+  catch(e){ toast("Clipboard blocked — " + text); }
 }
 
 /* The gather. These five are the things that go missing: the raw numbers,
@@ -4249,9 +4286,12 @@ function shutCheck(lane){
     $("shutSub").textContent = "“" + lane.name + "” is one experiment. "
       + "Closing it is saying the record is complete — so everything it made "
       + "should be in its folder now, while you still remember what each file was.";
-    $("shutPath").textContent = path || "No folder set for this track yet.";
+    $("shutPath").textContent = path
+      ? "Kept in: " + path
+      : "No folder written down for this track.";
     $("shutPath").classList.toggle("none", !path);
     const warn = [];
+    if (!path)  warn.push("nowhere written down for this track");
     if (open)   warn.push(open + " task" + (open===1?"":"s") + " still unticked");
     if (going)  warn.push(going + " still marked ongoing");
     if (!noted && runs.length) warn.push("not one task carries a note");
@@ -4276,12 +4316,6 @@ function shutCheck(lane){
     const tick = () => {
       const boxes = [...ul.querySelectorAll("input")];
       const n = boxes.filter(c=>c.checked).length;
-      if (!path){                    // nowhere to gather into yet: offer that first
-        yes.value = "folder"; yes.disabled = false;
-        yes.textContent = "Give it a folder first";
-        return;
-      }
-      yes.value = "shut";
       yes.disabled = n < boxes.length;
       yes.textContent = n < boxes.length
         ? "Tick each one that is in (" + n + "/" + boxes.length + ")"
@@ -4307,27 +4341,18 @@ function shutCheck(lane){
 }
 /* Closing runs through the gather, so the state is held back until it passes. */
 async function gateShut(id, wasState){
-  for (let round = 0; round < 5; round++){
-    const lane = lanes.find(l=>l.id===id);
-    if (!lane) return;
-    const r = await shutCheck(lane);
-    if (r === "folder"){            // give it a home, then ask the rest again
-      await askFolder(lane);
-      await new Promise(go=>setTimeout(go, 220));
-      continue;
-    }
-    if (r !== "shut"){
-      toast("Left open — close it once the folder holds everything");
-      return;
-    }
-    await patch("lanes", id, {state:"closed", closedAt:Date.now()});
-    pushUndo("Closed “" + lane.name + "”",
-             () => patch("lanes", id, {state:wasState}));
-    if (!showSet.closed)
-      toast("Closed “" + lane.name + "” — tick “closed” "
-            + "above the board to see it", "Show it", () => showKind("closed"));
+  const lane = lanes.find(l=>l.id===id);
+  if (!lane) return;
+  if (await shutCheck(lane) !== "shut"){
+    toast("Left open — close it once the folder holds everything");
     return;
   }
+  await patch("lanes", id, {state:"closed", closedAt:Date.now()});
+  pushUndo("Closed “" + lane.name + "”",
+           () => patch("lanes", id, {state:wasState}));
+  if (!showSet.closed)
+    toast("Closed “" + lane.name + "” — tick “closed” "
+          + "above the board to see it", "Show it", () => showKind("closed"));
 }
 
 let laneCtx = null, statePick = "";
@@ -4339,14 +4364,6 @@ function paintLaneState(){
 $("laneState").querySelectorAll("button").forEach(b=>{
   b.onclick = () => { statePick = b.dataset.s; paintLaneState(); };
 });
-$("laneFolderSuggest").onclick = () => {
-  $("laneFolder").value = suggestFolder($("laneName").value.trim() || "track");
-};
-$("laneFolderCopy").onclick = () => {
-  const p = $("laneFolder").value.trim();
-  if (!p) return toast("Nothing in the folder box yet");
-  toClip(mkdirLine(p), "Command copied — paste it in Terminal");
-};
 function openLane(lane){
   laneCtx = lane;
   $("laneTitle").textContent = lane ? "Edit track" : "New track";
@@ -4438,7 +4455,6 @@ $("laneDlg").addEventListener("close", ()=>{
     const shutting = statePick === "closed" && wasState !== "closed";
     patch("lanes", id, {name, board, color:tintPick, folder,
                         state: shutting ? wasState : statePick});
-    if (folder && folder !== (laneCtx.folder||"")) setFolderBase(folder);
     if (shutting) setTimeout(()=>gateShut(id, wasState), 60);
     else if (wasState !== statePick){
       // put away out of sight, so say where it went and offer the way back
@@ -4466,8 +4482,6 @@ $("laneDlg").addEventListener("close", ()=>{
     save("lanes", id, {name, order:lanes.length, board, color:tintPick,
                        state:statePick, folder, archived:false,
                        created:Date.now()});
-    if (folder) setFolderBase(folder);
-    else setTimeout(()=>askFolder(lanes.find(l=>l.id===id) || {id, name, folder:""}), 140);
   }
 });
 
@@ -6667,7 +6681,241 @@ $("wormBtn").onclick = () => {
 };
 paintWorms();
 
-$("span").textContent = "experiments × days, saved as you type";
+/* ------------------------------------------------------- the groups layer
+   The board is one row per experiment, which is the right shape for "what
+   am I doing today" and the wrong shape for "how many times have I actually
+   done this". So here is a second view of the same tracks: cards you push
+   into piles. A group is nothing but a name and whatever was dropped on it,
+   and the counting is done for you — counting replicates by eye is how
+   miscounts happen. No track's plan is touched by any of it. */
+const groupsOf = () => groups
+  .filter(g => !g.archived && (g.board||"") === curBoard)
+  .sort((a,b)=>(a.order??0)-(b.order??0) || (a.created||0)-(b.created||0));
+const groupLanes = gid => lanes
+  .filter(l => boardOf(l) === curBoard && (l.group||"") === gid)
+  .sort((a,b)=>(a.order??0)-(b.order??0));
+
+function groupTally(ls){
+  let tasks = 0, ticked = 0, last = "";
+  const by = {"":0, sleep:0, closed:0};
+  const t = todayIso();
+  ls.forEach(l=>{
+    by[laneState(l)]++;
+    entries.filter(e=>e.lane===l.id).forEach(e=>{
+      tasks++;
+      if (e.done) ticked++;
+      if (e.date && e.date <= t && e.date > last) last = e.date;
+    });
+  });
+  return {n:ls.length, tasks, ticked, last, by};
+}
+/* What a pile is worth at a glance: how many runs, how far through, how
+   many are finished, and when it was last touched. */
+function tallyLine(t){
+  const bits = [t.n + (t.n===1 ? " track" : " tracks")];
+  if (t.tasks)     bits.push(t.ticked + "/" + t.tasks + " ticked");
+  if (t.by.closed) bits.push(t.by.closed + " closed");
+  if (t.by.sleep)  bits.push(t.by.sleep + " asleep");
+  if (t.last)      bits.push("last " + short(t.last));
+  return bits.join(" \u00b7 ");
+}
+
+function grpCard(l){
+  const c = document.createElement("div");
+  c.className = "gcard";
+  c.style.backgroundImage = tintStyle(l.color, 1);
+  c.title = l.name + " \u2014 drag it onto a group; double-click to open it";
+  const st = laneStatus(l.id);
+  const sv = laneState(l);
+  const nm = document.createElement("div");
+  nm.className = "cn"; nm.textContent = l.name;
+  const m = document.createElement("div");
+  m.className = "cm";
+  m.textContent = st.count
+    ? st.count + (st.count===1 ? " task" : " tasks")
+      + (st.last ? " \u00b7 last " + short(st.last) : "")
+    : "nothing logged yet";
+  c.append(nm, m);
+  if (sv){
+    const s = document.createElement("div");
+    s.className = "cs";
+    s.textContent = sv === "sleep" ? "sleeping" : "closed";
+    c.append(s);
+  }
+  if (st.count){
+    const done = entries.filter(e=>e.lane===l.id && e.done).length;
+    const bar = document.createElement("div"); bar.className = "cb";
+    const i = document.createElement("i");
+    i.style.width = Math.round(done / st.count * 100) + "%";
+    bar.append(i); c.append(bar);
+  }
+  if (!(l.folder||"").trim()){           // the same mark the board row wears
+    const f = document.createElement("span");
+    f.className = "fold none";
+    f.textContent = "\uD83D\uDCC1";
+    f.title = "Nothing gathered for this track yet";
+    c.append(f);
+  }
+  c.onmousedown = ev => grpStartDrag(ev, l, c);
+  c.ondblclick = () => {
+    $("grpDlg").close("close");
+    setTimeout(()=>openLane(lanes.find(x=>x.id===l.id) || l), 70);
+  };
+  return c;
+}
+
+/* One box per group, and a loose pile at the bottom for everything not in
+   one. Both take drops, so a track leaves a group the same way it joined. */
+function grpBox(g){
+  const box = document.createElement("div");
+  box.className = "gbox" + (g ? "" : " loose");
+  const ls = groupLanes(g ? g.id : "");
+  const t = groupTally(ls);
+
+  const h = document.createElement("div"); h.className = "gh";
+  const nm = document.createElement("button");
+  nm.type = "button"; nm.className = "gn";
+  nm.textContent = g ? g.name : "Not in a group";
+  if (g){
+    nm.title = "Click to rename";
+    nm.onclick = async () => {
+      const v = await askText("Rename this group", "", g.name);
+      if (v) await patch("groups", g.id, {name:v});
+      paintGroups();
+    };
+  } else { nm.style.cursor = "default"; }
+  const s = document.createElement("span");
+  s.className = "gs"; s.textContent = tallyLine(t);
+  const sp = document.createElement("span"); sp.className = "spacer";
+  h.append(nm, s, sp);
+  if (g){
+    const x = document.createElement("button");
+    x.type = "button"; x.className = "gx"; x.textContent = "\u00d7";
+    x.title = "Delete the group \u2014 its tracks go back to the loose pile";
+    x.onclick = async () => {
+      const ok = await ask("Delete the group \u201c" + g.name + "\u201d?",
+        ls.length ? "Its " + ls.length + " track" + (ls.length===1?"":"s")
+                    + " go back to the loose pile. The tracks themselves, and "
+                    + "everything on them, are untouched."
+                  : "It is empty.", "Delete group");
+      if (!ok) return;
+      for (const l of ls) await patch("lanes", l.id, {group:""});
+      await patch("groups", g.id, {archived:true});
+      paintGroups();
+    };
+    h.append(x);
+  }
+  box.append(h);
+  if (g && t.tasks){
+    const bar = document.createElement("div"); bar.className = "gbar";
+    const i = document.createElement("i");
+    i.style.width = Math.round(t.ticked / t.tasks * 100) + "%";
+    bar.append(i); box.append(bar);
+  }
+
+  const cards = document.createElement("div"); cards.className = "gcards";
+  if (!ls.length){
+    const e = document.createElement("div"); e.className = "gempty";
+    e.textContent = g ? "Drop tracks here." : "Every track is in a group.";
+    cards.append(e);
+  }
+  ls.forEach(l => cards.append(grpCard(l)));
+  box.append(cards);
+
+  box._group = g ? g.id : "";
+  return box;
+}
+
+/* Native HTML5 drag was the obvious choice and the wrong one: it cannot be
+   driven or checked, and the board already drags a track row by hand. Same
+   way here — a ghost under the pointer, and whatever box it is over when
+   you let go. A press that never moves is still a click. */
+function grpStartDrag(ev, l, card){
+  if (ev.button) return;
+  ev.preventDefault();
+  const sx = ev.clientX, sy = ev.clientY;
+  let ghost = null, over = null, dx = 0, dy = 0;
+  const mark = box => {
+    if (box === over) return;
+    if (over) over.classList.remove("over");
+    over = box;
+    if (over) over.classList.add("over");
+  };
+  const move = e => {
+    if (!ghost){
+      if (Math.abs(e.clientX-sx) + Math.abs(e.clientY-sy) < 5) return;
+      const r = card.getBoundingClientRect();
+      dx = sx - r.left; dy = sy - r.top;
+      ghost = card.cloneNode(true);
+      ghost.classList.add("ghost");
+      ghost.style.width = r.width + "px";
+      popHost().append(ghost);          // a dialog paints in the top layer
+      card.classList.add("drag");
+    }
+    ghost.style.left = (e.clientX - dx) + "px";
+    ghost.style.top  = (e.clientY - dy) + "px";
+    ghost.style.visibility = "hidden";
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    ghost.style.visibility = "";
+    mark(el && el.closest ? el.closest(".gbox") : null);
+  };
+  const up = () => {
+    document.removeEventListener("mousemove", move);
+    document.removeEventListener("mouseup", up);
+    card.classList.remove("drag");
+    if (ghost) ghost.remove();
+    const box = over;
+    mark(null);
+    if (!ghost || !box) return;         // a plain click, or dropped nowhere
+    grpDrop(l.id, box._group || "");
+  };
+  document.addEventListener("mousemove", move);
+  document.addEventListener("mouseup", up);
+}
+
+async function grpDrop(id, to){
+  const lane = lanes.find(l => l.id === id);
+  if (!lane || (lane.group||"") === to) return;
+  const from = lane.group || "";
+  const g = groups.find(x => x.id === to);
+  await patch("lanes", id, {group:to});
+  pushUndo("Moved “" + lane.name + "” "
+    + (g ? "into " + g.name : "out of its group"),
+    () => patch("lanes", id, {group:from}));
+  paintGroups();
+}
+
+function paintGroups(){
+  const wrap = $("grpWrap");
+  if (!wrap) return;
+  wrap.textContent = "";
+  const gs = groupsOf();
+  gs.forEach(g => wrap.append(grpBox(g)));
+  wrap.append(grpBox(null));
+  if (!gs.length){
+    const e = document.createElement("div");
+    e.className = "sub";
+    e.style.margin = "2px 0 0";
+    e.textContent = "No groups yet \u2014 make one below, then drag cards onto it.";
+    wrap.append(e);
+  }
+}
+
+$("grpNew").onclick = async () => {
+  const v = await askText("A new group",
+    "What do these tracks have in common? A question, a figure, a strain, a "
+    + "set of replicates \u2014 whatever makes them one thing.", "");
+  if (!v) return;
+  const id = uuid();
+  await save("groups", id, {name:v, order:groupsOf().length, board:curBoard,
+                            archived:false, created:Date.now()});
+  pushUndo("Added the group \u201c" + v + "\u201d",
+           () => patch("groups", id, {archived:true}));
+  paintGroups();
+};
+$("grpBtn").onclick = () => { paintGroups(); $("grpDlg").showModal(); };
+
+$("span").textContent = "experiments \u00d7 days, saved as you type";
 boot();
 </script>
 </body>
