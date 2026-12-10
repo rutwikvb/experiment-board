@@ -15,6 +15,7 @@
     --c7:rgba(201,124,74,.15);  --c8:rgba(120,132,148,.16);
     --f1:#e5484d; --f2:#e08c18; --f3:#9b6ef3; --f4:#3b82f6; --f5:#30a46c;
     --hot:#ffd400; --hot-wash:rgba(255,212,0,.42); --hot-ink:#a87c00;
+    --clk:#2d6fb8; --clk-wash:rgba(45,111,184,.15); --clk-ink:#215991;
     --go:#00bcb0; --go-wash:rgba(0,188,176,.20); --go-ink:#fff;
     --crit:#e2bd6d; --crit-line:#5a4414; --crit-mad:#e0975c;
     --go-deep:#007f77;
@@ -25,6 +26,7 @@
       --faint:#6f6c66; --line:#2d3034; --accent:#7fb088; --accent-soft:#222b24;
       --warm:#d9a85c; --stale:#e08a53;
       --hot:#ffd84d; --hot-wash:rgba(255,216,77,.20); --hot-ink:#ffd84d;
+    --clk:#6fa8e8; --clk-wash:rgba(111,168,232,.22); --clk-ink:#8fc0f2;
       --go:#24e6cf; --go-wash:rgba(36,230,207,.22); --go-ink:#06201d;
       --crit:#c9a558; --crit-line:#241a08; --crit-mad:#cf8544;
       --go-deep:#24e6cf;
@@ -35,6 +37,7 @@
     --faint:#6f6c66; --line:#2d3034; --accent:#7fb088; --accent-soft:#222b24;
     --warm:#d9a85c; --stale:#e08a53;
     --hot:#ffd84d; --hot-wash:rgba(255,216,77,.20); --hot-ink:#ffd84d;
+    --clk:#6fa8e8; --clk-wash:rgba(111,168,232,.22); --clk-ink:#8fc0f2;
     --go:#24e6cf; --go-wash:rgba(36,230,207,.22); --go-ink:#06201d;
     --crit:#c9a558; --crit-line:#241a08; --crit-mad:#cf8544;
     --go-deep:#24e6cf;
@@ -123,6 +126,12 @@
   .hd.wk{background:var(--sunk)}
   .hd.today{background:var(--accent-soft)}
   .hd.today b{color:var(--accent)}
+  /* A day holding something that must start at a set time is marked in the
+     header, so the week is read at a glance before you plan it. */
+  .hd.clk{background:var(--clk-wash)}
+  .hd.clk b{color:var(--clk-ink)}
+  .hd .clkm{position:absolute;top:1px;left:2px;font-size:9px;line-height:1;
+    color:var(--clk-ink);cursor:help}
 
   .row{display:flex;border-top:1px solid var(--line)}
   .row:first-child{border-top:0}
@@ -193,6 +202,9 @@
     min-height:36px}
   .cell.wk{background:var(--sunk)}
   .cell.today{box-shadow:inset 0 0 0 1px var(--accent)}
+  .cell.clkcell{box-shadow:inset 0 2px 0 var(--clk)}
+  .cell.clkcell.today{box-shadow:inset 0 2px 0 var(--clk),
+    inset 0 0 0 1px var(--accent)}
   .cell:hover{background:var(--accent-soft)}
   .cell.sel{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
   .cell.sel.today{box-shadow:inset 0 0 0 2px var(--accent)}
@@ -273,6 +285,18 @@
   .t .hb{border:0;background:none;color:var(--faint);padding:0 2px;
     flex:none;font-size:13px;line-height:1.2;cursor:pointer}
   .t .hb.on{color:var(--hot-ink)}
+  .t .hb.clkon{color:var(--clk-ink)}
+  .t .sharp{display:inline-flex;align-items:center;gap:3px;margin-left:6px;
+    padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:600;
+    background:var(--clk-wash);color:var(--clk-ink);cursor:pointer;
+    vertical-align:middle;white-space:nowrap}
+  .tickrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .tickrow label.tick{display:flex;align-items:center;gap:6px;margin:0;
+    font-size:12px;cursor:pointer;color:var(--ink);font-weight:500;
+    text-transform:none;letter-spacing:0;flex:0 0 auto;white-space:nowrap}
+  .tickrow label.tick input[type=checkbox]{width:auto;flex:0 0 auto;margin:0}
+  .tickrow input[type=time]{width:112px;flex:0 0 auto}
+  .tickrow .hint{font-size:11px;color:var(--faint);flex:1 1 120px;min-width:0}
   .pip.hot{background:var(--hot)}
   .peek li i.hot{background:var(--hot)}
   .t .nb{border:0;background:none;color:var(--faint);padding:0 3px;flex:none;
@@ -599,6 +623,7 @@
     background:var(--panel);border:1px solid var(--line);
     box-shadow:inset 3px 0 0 var(--accent)}
   .blk.hot{box-shadow:inset 3px 0 0 var(--hot);background:var(--hot-wash)}
+  .blk.sharp{outline:1.5px solid var(--clk);outline-offset:-1px}
   .blk.run{box-shadow:inset 3px 0 0 var(--go);background:var(--go-wash)}
   .blk.done{opacity:.55;box-shadow:inset 3px 0 0 var(--line)}
   .blk.done .bt{text-decoration:line-through}
@@ -1054,6 +1079,11 @@
           <div class="add">
             <input id="quickText" placeholder="Add a task…">
           </div>
+          <div class="add tickrow">
+            <label class="tick"><input type="checkbox" id="quickSharp"> Set time</label>
+            <input type="time" id="quickTime" step="300" value="09:00" disabled
+                   title="When this one has to start">
+          </div>
           <div class="add">
             <select id="quickLane" style="flex:1 1 50%"></select>
             <input type="date" id="quickDate" style="flex:1 1 50%"
@@ -1131,6 +1161,12 @@
   <div class="field" style="margin-top:10px">
     <label>Add</label>
     <textarea id="cellText" placeholder="What happened, or what needs doing…"></textarea>
+  </div>
+  <div class="field tickrow">
+    <label class="tick"><input type="checkbox" id="cellSharp"> Has to start at a set time</label>
+    <input type="time" id="cellTime" step="300" value="09:00" disabled
+           title="When this one has to start">
+    <span class="hint">The day gets a mark on the board.</span>
   </div>
   <div class="field" id="cellProtoWrap">
     <label>Insert a protocol from this day</label>
@@ -2199,8 +2235,12 @@ document.querySelectorAll("dialog").forEach(d=>{
 });
 function closeShim(dlg, value){
   if (!dlg) return;
+  /* The old guard was a 60 ms window, which a slow repaint could outlast —
+     and then this fired a second close, saving everything twice. What
+     matters is only whether a real close has landed since the click. */
+  const clickedAt = Date.now();
   setTimeout(()=>{
-    if (dlg.open || Date.now() - (dlg._closedAt||0) <= 60) return;
+    if (dlg.open || (dlg._closedAt||0) >= clickedAt) return;
     if (value != null) dlg.returnValue = value;   // WebKit may not set it
     dlg.dispatchEvent(new Event("close"));
   }, 12);
@@ -2428,6 +2468,7 @@ function looseRow(days){
       more.className="more"; more.textContent = "+"+(here.length-3);
       cell.append(more);
     }
+    if (here.some(isSharp)) cell.classList.add("clkcell");
     cell.dataset.lane = "";
     cell.dataset.date = d;
     cell.onmousedown = ev => {
@@ -2468,14 +2509,26 @@ function paintGrid(){
   $("range").textContent = short(days[0])+" – "+short(days[days.length-1]);
 
   // header
+  const fixedBy = sharpByDay();
   const h = document.createElement("div"); h.className="hrow";
   const pad0 = document.createElement("div"); pad0.className="pad"; h.append(pad0);
   for (const d of days){
     const c = document.createElement("div");
-    c.className = "hd"+(isWeekend(d)?" wk":"")+(d===todayIso()?" today":"");
+    const fixed = fixedBy.get(d) || [];
+    c.className = "hd"+(isWeekend(d)?" wk":"")+(d===todayIso()?" today":"")
+                + (fixed.length ? " clk" : "");
     c.style.position = "relative";
     const b = document.createElement("b"); b.textContent = d.slice(8,10);
     c.append(b, document.createTextNode(wd(d)));
+    if (fixed.length){
+      const m = document.createElement("span");
+      m.className = "clkm"; m.textContent = "\u23F0";
+      m.title = fixed.length + (fixed.length===1 ? " task starts" : " tasks start")
+        + " at a set time on this day:\n"
+        + fixed.slice().sort((x,y)=>sharpAt(x).localeCompare(sharpAt(y)))
+               .map(x=>sharpAt(x) + "  " + x.text).join("\n");
+      c.append(m);
+    }
     const pb = document.createElement("button");
     pb.type = "button";
     pb.className = "planb" + (dayPlanned(d) ? " has" : "");
@@ -2573,6 +2626,7 @@ function paintGrid(){
         more.className="more"; more.textContent = "+"+(here.length-3);
         cell.append(more);
       }
+      if (here.some(isSharp)) cell.classList.add("clkcell");
       cell.dataset.lane = l.id;
       cell.dataset.date = d;
       cell.onmousedown = ev => {
@@ -2638,6 +2692,15 @@ function taskLi(e, opts){
     txt.append(og);
   }
 
+  if (e.sharp){
+    const s = document.createElement("span");
+    s.className = "sharp";
+    s.textContent = "\u23F0 " + sharpAt(e);
+    s.title = "Has to start at " + sharpAt(e) + " \u2014 click to change it";
+    s.onclick = ev => { ev.stopPropagation(); editSharp(s, e); };
+    txt.append(s);
+  }
+
   /* A task jotted down in a hurry has no track. Click the tag to give it one
      (or take it off again) whenever you work out where it belongs. */
   if (opts.lane){
@@ -2680,7 +2743,8 @@ function taskLi(e, opts){
   dup.title = "Duplicate here — hold ⌥/Alt to put the copy on the next day";
   dup.onclick = ev => {
     const when = ev.altKey ? addDays(e.date, 1) : e.date;
-    const id = addEntry(e.text, e.lane, when);
+    const id = addEntry(e.text, e.lane, when,
+      e.sharp ? {sharp:true, time:sharpAt(e)} : {});
     pushUndo("Duplicated “"+e.text.slice(0,32)+(e.text.length>32?"…":"")+"”"
              + (ev.altKey ? " to "+short(when) : ""),
              () => remove("entries", id));
@@ -2691,7 +2755,7 @@ function taskLi(e, opts){
   x.onclick = async () => {
     const snap = {lane:e.lane, board:e.board, date:e.date, text:e.text,
                   done:!!e.done, note:e.note||"", hot:!!e.hot, run:!!e.run,
-                  time:e.time||"", mins:e.mins||0,
+                  sharp:!!e.sharp, time:e.time||"", mins:e.mins||0,
                   created:e.created, updated:e.updated};
     await remove("entries", e.id);
     pushUndo("Deleted “"+e.text.slice(0,40)+(e.text.length>40?"…":"")+"”",
@@ -2736,9 +2800,20 @@ function taskLi(e, opts){
   rb.onclick = () => patch("entries", e.id,
     {run: !e.run, done: e.run ? !!e.done : false, updated: Date.now()});
 
+  /* The same tick, for a task already written down. */
+  const tb = document.createElement("button");
+  tb.type = "button";
+  tb.className = "hb" + (e.sharp ? " clkon" : "");
+  tb.textContent = "\u23F1";
+  tb.title = e.sharp ? "Not tied to a time after all \u2014 click to clear"
+                     : "Mark this one as having to start at a set time";
+  tb.onclick = () => patch("entries", e.id, e.sharp
+    ? {sharp:false, updated:Date.now()}
+    : {sharp:true, time: e.time || "09:00", updated:Date.now()});
+
   const acts = document.createElement("div");
   acts.className = "acts";
-  acts.append(rb, hb, nb, cut, dup, x);
+  acts.append(rb, tb, hb, nb, cut, dup, x);
   li.append(cb, body, acts);
   return li;
 }
@@ -2868,6 +2943,7 @@ function openCell(lane, date){
     .sort((a,b)=>(a.created||0)-(b.created||0))
     .forEach(e=>list.append(taskLi(e,{})));
   $("cellText").value = "";
+  clearTick("cellSharp", "cellTime");
   paintCellProtocols();
   paintCellPapers();
   critSay("cell");
@@ -2918,7 +2994,7 @@ $("cellDlg").addEventListener("close", ()=>{
   if (dlg.returnValue !== "save" || !cellCtx) return;
   const v = $("cellText").value.trim();
   if (!v) return;
-  addEntry(v, cellCtx.lane.id, cellCtx.date);
+  addEntry(v, cellCtx.lane.id, cellCtx.date, readTick("cellSharp", "cellTime"));
 });
 
 $("cellText").addEventListener("keydown", ev=>{
@@ -2927,13 +3003,80 @@ $("cellText").addEventListener("keydown", ev=>{
   }
 });
 
-function addEntry(text, laneId, date){
+function addEntry(text, laneId, date, extra){
   const id = uuid();
-  save("entries", id, {
+  save("entries", id, Object.assign({
     lane: laneId || "", board: curBoard, date, text,
     done: false, created: Date.now(), updated: Date.now()
-  });
+  }, extra || {}));
   return id;
+}
+
+/* Some work will not wait: the 9 am feed, the timepoint four hours in.
+   A task ticked as time-critical carries the hour it has to start, wears it
+   in every list, and marks its day in the board header — so a week is read
+   for its fixed points before anything else is planned into it. */
+const isSharp = e => !!e.sharp && !e.done;
+const sharpAt = e => e.time || "09:00";
+const daySharp = date => dayTasks(date).some(isSharp);
+/* The header asks this of every day on screen, so it is worked out in one
+   pass over the tasks rather than one pass per day. */
+function sharpByDay(){
+  const by = new Map();
+  entries.forEach(e=>{
+    if (!isSharp(e) || !onBoard(e) || laneShut(e.lane)) return;
+    if (!by.has(e.date)) by.set(e.date, []);
+    by.get(e.date).push(e);
+  });
+  return by;
+}
+
+function readTick(cb, tm){
+  const c = $(cb);
+  if (!c || !c.checked) return {};
+  const v = ($(tm).value || "").trim();
+  return {sharp:true, time: /^\d{1,2}:\d{2}$/.test(v) ? v : "09:00"};
+}
+function clearTick(cb, tm){
+  const c = $(cb); if (!c) return;
+  c.checked = false; $(tm).value = "09:00"; $(tm).disabled = true;
+}
+function wireTick(cb, tm){
+  const c = $(cb), t = $(tm);
+  if (!c || !t) return;
+  const sync = () => {
+    t.disabled = !c.checked;
+    if (c.checked && !t.value) t.value = "09:00";
+    if (c.checked) t.focus();
+  };
+  c.onchange = sync;
+  t.disabled = !c.checked;
+}
+wireTick("cellSharp", "cellTime");
+wireTick("quickSharp", "quickTime");
+
+/* Clicking the time on a task edits it in place, the way the note does. */
+function editSharp(node, e){
+  const t = document.createElement("input");
+  t.type = "time"; t.step = 300; t.value = sharpAt(e);
+  t.style.cssText = "margin-left:6px;font-size:11px;padding:1px 4px;"
+    + "border:1px solid var(--clk);border-radius:6px;background:var(--panel);"
+    + "color:var(--ink)";
+  node.replaceWith(t);
+  t.focus();
+  let shut = false;
+  const commit = () => {
+    if (shut) return; shut = true;
+    const v = t.value;
+    if (/^\d{1,2}:\d{2}$/.test(v) && v !== (e.time||""))
+      patch("entries", e.id, {time:v, updated:Date.now()});
+    else paint();
+  };
+  t.onblur = commit;
+  t.onkeydown = ev => {
+    if (ev.key === "Enter"){ ev.preventDefault(); t.blur(); }
+    if (ev.key === "Escape"){ ev.preventDefault(); shut = true; paint(); }
+  };
 }
 
 /* ------------------------------ picking days straight on the board */
@@ -4611,7 +4754,8 @@ function paintPlan(){
   packed(all).forEach(x=>{
     const e = x.e;
     const b = document.createElement("div");
-    b.className = "blk" + (e.done?" done":"") + (e.hot?" hot":"") + (e.run?" run":"");
+    b.className = "blk" + (e.done?" done":"") + (e.hot?" hot":"") + (e.run?" run":"")
+                + (isSharp(e) ? " sharp" : "");
     b.style.top = ((x.s - lo)/60*PLAN_PX + 5) + "px";
     b.style.height = Math.max(20, x.n/60*PLAN_PX - 3) + "px";
     b.style.left = (x.col * 100 / x.of) + "%";
@@ -6535,7 +6679,9 @@ $("quickAdd").onclick = () => {
   const v = $("quickText").value.trim();
   if (!v) return;
   const when = quickDate();
-  const id = addEntry(v, $("quickLane").value, when);
+  const id = addEntry(v, $("quickLane").value, when,
+                      readTick("quickSharp", "quickTime"));
+  clearTick("quickSharp", "quickTime");
   if (when !== todayIso()){
     toast("Added for " + short(when) + " " + wd(when), "Undo",
           () => remove("entries", id));
