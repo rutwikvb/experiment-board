@@ -629,6 +629,26 @@
   .protobar .p:hover{border-color:var(--accent);background:var(--accent-soft)}
   .protobar .p span{color:var(--faint);font-size:11px;margin-left:4px}
   .protobar .none{color:var(--faint);font-size:12.5px;padding:5px 0}
+  /* a track's folder on disk: one place for everything the experiment made */
+  .fold{margin-left:5px;font-size:10px;line-height:1;border:0;background:none;
+    padding:0 1px;cursor:pointer;opacity:.75;filter:grayscale(.35)}
+  .fold:hover{opacity:1;filter:none}
+  .fold.none{opacity:0}
+  .row:hover .fold.none{opacity:.55}
+  .pathbox{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;
+    background:rgba(127,127,127,.10);border:1px solid var(--line);
+    border-radius:6px;padding:7px 9px;word-break:break-all;margin:0 0 10px}
+  .pathbox.none{color:var(--f2);font-style:italic}
+  .gath{list-style:none;margin:0 0 12px;padding:0}
+  .gath li{display:flex;gap:9px;align-items:flex-start;padding:6px 0;
+    border-bottom:1px solid var(--line)}
+  .gath li:last-child{border-bottom:0}
+  .gath input{margin:3px 0 0}
+  .gath label{cursor:pointer}
+  .gath b{font-weight:600;font-size:13px}
+  .gath span{font-size:11.5px;color:var(--muted);display:block;margin-top:1px}
+  .loose{color:var(--f2);font-size:11.5px;margin:-4px 0 10px}
+
   /* the paper library: folders of links, nothing heavier */
   .paps{max-height:330px;overflow:auto;border:1px solid var(--line);
     border-radius:8px;margin-bottom:10px}
@@ -1054,7 +1074,7 @@
   <div class="foot">
     <button class="btn pri" id="askYes" value="yes">Delete</button>
     <span class="spacer"></span>
-    <button class="btn" value="no" autofocus>Keep it</button>
+    <button class="btn" id="askNo" value="no" autofocus>Keep it</button>
   </div>
 </form></dialog>
 
@@ -1236,6 +1256,15 @@
     <label>Shade</label>
     <div class="chips" id="laneTint"></div>
   </div>
+  <div class="field">
+    <label>Folder</label>
+    <input id="laneFolder" placeholder="e.g. ~/Experiments/2026-12-10_met-2-skew">
+    <div class="sub">One folder for this experiment — gels, sheets,
+      calculations, mistakes, changes. A page cannot make a folder, so the board
+      hands you the command.
+      <button class="btn sm" id="laneFolderSuggest" type="button">Suggest a path</button>
+      <button class="btn sm" id="laneFolderCopy" type="button">Copy mkdir</button></div>
+  </div>
   <div class="field" id="laneStateField">
     <label>State</label>
     <div class="seg tiny" id="laneState">
@@ -1251,6 +1280,21 @@
     <button class="btn" id="laneDelete" value="delete" type="button">Delete track</button>
     <span class="spacer"></span>
     <button class="btn" value="cancel">Cancel</button>
+  </div>
+</form></dialog>
+
+<!-- the gather: a track cannot be closed until its folder holds everything -->
+<dialog id="shutDlg"><form method="dialog" class="dlg">
+  <h2>Before you close this track</h2>
+  <div class="sub" id="shutSub"></div>
+  <div class="pathbox" id="shutPath"></div>
+  <div class="loose hide" id="shutWarn"></div>
+  <ul class="gath" id="shutList"></ul>
+  <div class="foot">
+    <button class="btn pri" id="shutYes" value="shut">Close the track</button>
+    <button class="btn" id="shutCopy" type="button">Copy the checklist</button>
+    <span class="spacer"></span>
+    <button class="btn" value="cancel">Not yet</button>
   </div>
 </form></dialog>
 
@@ -2057,12 +2101,14 @@ function askText(title, body, value){
     $("askTitle").textContent = title;
     $("askBody").textContent = body || "";
     $("askYes").textContent = "Save";
+    $("askNo").textContent = "Not now";
     $("askFieldWrap").classList.remove("hide");
     $("askField").value = value || "";
     dlg.returnValue = "";
     const done = () => {
       dlg.removeEventListener("close", done);
       $("askFieldWrap").classList.add("hide");
+      $("askNo").textContent = "Keep it";
       resolve(dlg.returnValue === "yes" ? $("askField").value.trim() : "");
     };
     dlg.addEventListener("close", done);
@@ -2433,7 +2479,7 @@ function paintGrid(){
       sta.title = STATES[sv].hint;
       n.append(sta);
     }
-    n.append(flagButton(l), sum);
+    n.append(folderButton(l), flagButton(l), sum);
     const m = document.createElement("span"); m.className="m";
     m.textContent = st.status==="complete"
       ? "complete · "+st.count+(st.count===1?" entry":" entries")
@@ -3052,6 +3098,7 @@ function summaryText(lane){
       + "  ·  " + runs.length + " task" + (runs.length===1?"":"s")
       + ", " + done + " ticked");
   }
+  if (lane.folder) out.push("Folder: " + lane.folder);
   out.push("");
   if (lane.summary){ out.push("Outcome"); out.push(lane.summary); out.push(""); }
   out.push("Day by day");
@@ -4117,6 +4164,172 @@ $("boardDlg").addEventListener("close", ()=>{
   pushUndo("Added project “"+name+"”", () => remove("boards", id));
 });
 
+/* ------------------------------------------------- a track's own folder
+   A track is one experiment, and everything it produces — gels, sheets,
+   calculations, the note about the day the dilution was wrong — belongs in
+   one folder. A page has no reach into the disk, so the board cannot make
+   that folder or look inside it. It does the two things it can, at the two
+   moments that matter: it asks for the path the moment a track is made, and
+   it will not let a track be closed until you have said, item by item, that
+   the material is actually in there. */
+const FOLD_BASE = "board-folder-base";
+function folderBase(){
+  try { return localStorage.getItem(FOLD_BASE) || ""; } catch(e){ return ""; }
+}
+/* Remember the parent, not the track's own folder, so the next track is
+   offered a path beside this one rather than inside it. */
+function setFolderBase(p){
+  const cut = p.replace(/\/+$/,"").lastIndexOf("/");
+  if (cut > 0) { try { localStorage.setItem(FOLD_BASE, p.slice(0,cut)); } catch(e){} }
+}
+function folderSlug(name){
+  return (name||"track").toLowerCase().replace(/[^a-z0-9]+/g,"-")
+         .replace(/^-+|-+$/g,"").slice(0,44) || "track";
+}
+function suggestFolder(name){
+  return (folderBase() || "~/Experiments") + "/" + todayIso() + "_" + folderSlug(name);
+}
+function mkdirLine(path){
+  return 'mkdir -p "' + path.replace(/"/g,'\\"') + '"/{raw,gels,analysis,notes}';
+}
+async function toClip(text, good){
+  try { await navigator.clipboard.writeText(text); toast(good); }
+  catch(e){ toast("Clipboard blocked — " + text); }
+}
+async function askFolder(lane){
+  const want = (lane.folder||"").trim() || suggestFolder(lane.name);
+  const p = await askText("Where will “" + lane.name + "” live?",
+    "One folder for this experiment. Every gel, sheet, calculation, mistake and "
+    + "change goes in it as it happens, so that nothing has to be hunted for "
+    + "when the track closes. Paste the path you want — the command to make "
+    + "it goes on your clipboard.", want);
+  if (!p){
+    toast("No folder yet — the track will ask again before it closes");
+    return;
+  }
+  await patch("lanes", lane.id, {folder:p});
+  setFolderBase(p);
+  await toClip(mkdirLine(p), "Folder noted — mkdir copied, paste it in Terminal");
+}
+function folderButton(l){
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "fold" + (l.folder ? "" : " none");
+  b.textContent = "\uD83D\uDCC1";
+  b.title = l.folder ? "Folder: " + l.folder + "  — click to copy the path"
+                     : "No folder for this track — click to set one";
+  b.onmousedown = ev => ev.stopPropagation();
+  b.onclick = ev => {
+    ev.stopPropagation();
+    const cur = lanes.find(x=>x.id===l.id) || l;
+    if (!(cur.folder||"").trim()) return askFolder(cur);
+    toClip(cur.folder, "Path copied — " + cur.folder);
+  };
+  return b;
+}
+
+/* The gather. These five are the things that go missing: the raw numbers,
+   the pictures, the arithmetic behind the figure, what went wrong, and the
+   sentence that explains the whole thing a year from now. */
+const SHUT_ASK = [
+  ["Raw data", "every reading, image set or sequencing file the track produced"],
+  ["Gels and photographs", "scans, plate photos — anything you actually looked at"],
+  ["Calculations and analysis", "the sheets, scripts and stats behind the numbers"],
+  ["Mistakes and changes", "what went wrong, and anything done differently from the plan"],
+  ["A write-up", "a conclusion in the folder, so it explains itself without you"]
+];
+function shutCheck(lane){
+  return new Promise(resolve=>{
+    const dlg = $("shutDlg");
+    const runs = entries.filter(e=>e.lane===lane.id);
+    const open = runs.filter(e=>!e.done && !e.run).length;
+    const going = runs.filter(e=>e.run).length;
+    const noted = runs.filter(e=>e.note && e.note.trim()).length;
+    const path = (lane.folder||"").trim();
+    $("shutSub").textContent = "“" + lane.name + "” is one experiment. "
+      + "Closing it is saying the record is complete — so everything it made "
+      + "should be in its folder now, while you still remember what each file was.";
+    $("shutPath").textContent = path || "No folder set for this track yet.";
+    $("shutPath").classList.toggle("none", !path);
+    const warn = [];
+    if (open)   warn.push(open + " task" + (open===1?"":"s") + " still unticked");
+    if (going)  warn.push(going + " still marked ongoing");
+    if (!noted && runs.length) warn.push("not one task carries a note");
+    if (!lane.summary) warn.push("no write-up on the track (Summarise)");
+    $("shutWarn").textContent = warn.length ? "Loose ends — " + warn.join(" · ") : "";
+    $("shutWarn").classList.toggle("hide", !warn.length);
+    const ul = $("shutList");
+    ul.textContent = "";
+    SHUT_ASK.forEach((it,i)=>{
+      const li = document.createElement("li");
+      const cb = document.createElement("input");
+      cb.type = "checkbox"; cb.id = "shutCb" + i;
+      const lab = document.createElement("label");
+      lab.htmlFor = cb.id;
+      const b = document.createElement("b"); b.textContent = it[0];
+      const s = document.createElement("span"); s.textContent = it[1];
+      lab.append(b, s);
+      li.append(cb, lab);
+      ul.append(li);
+    });
+    const yes = $("shutYes");
+    const tick = () => {
+      const boxes = [...ul.querySelectorAll("input")];
+      const n = boxes.filter(c=>c.checked).length;
+      if (!path){                    // nowhere to gather into yet: offer that first
+        yes.value = "folder"; yes.disabled = false;
+        yes.textContent = "Give it a folder first";
+        return;
+      }
+      yes.value = "shut";
+      yes.disabled = n < boxes.length;
+      yes.textContent = n < boxes.length
+        ? "Tick each one that is in (" + n + "/" + boxes.length + ")"
+        : "Everything's in — close it";
+    };
+    ul.oninput = tick;
+    tick();
+    $("shutCopy").onclick = () => toClip(
+      [lane.name,
+       "Folder: " + (path || "(none set)"),
+       "",
+       "In the folder before this track closes:",
+       ...SHUT_ASK.map(x=>"  [ ] " + x[0] + " — " + x[1]),
+       warn.length ? "\nLoose ends: " + warn.join("; ") : ""].join("\n"),
+      "Checklist copied");
+    const done = () => {
+      dlg.removeEventListener("close", done);
+      resolve(dlg.returnValue);
+    };
+    dlg.addEventListener("close", done);
+    dlg.showModal();
+  });
+}
+/* Closing runs through the gather, so the state is held back until it passes. */
+async function gateShut(id, wasState){
+  for (let round = 0; round < 5; round++){
+    const lane = lanes.find(l=>l.id===id);
+    if (!lane) return;
+    const r = await shutCheck(lane);
+    if (r === "folder"){            // give it a home, then ask the rest again
+      await askFolder(lane);
+      await new Promise(go=>setTimeout(go, 220));
+      continue;
+    }
+    if (r !== "shut"){
+      toast("Left open — close it once the folder holds everything");
+      return;
+    }
+    await patch("lanes", id, {state:"closed", closedAt:Date.now()});
+    pushUndo("Closed “" + lane.name + "”",
+             () => patch("lanes", id, {state:wasState}));
+    if (!showSet.closed)
+      toast("Closed “" + lane.name + "” — tick “closed” "
+            + "above the board to see it", "Show it", () => showKind("closed"));
+    return;
+  }
+}
+
 let laneCtx = null, statePick = "";
 function paintLaneState(){
   $("laneState").querySelectorAll("button").forEach(b=>
@@ -4126,6 +4339,14 @@ function paintLaneState(){
 $("laneState").querySelectorAll("button").forEach(b=>{
   b.onclick = () => { statePick = b.dataset.s; paintLaneState(); };
 });
+$("laneFolderSuggest").onclick = () => {
+  $("laneFolder").value = suggestFolder($("laneName").value.trim() || "track");
+};
+$("laneFolderCopy").onclick = () => {
+  const p = $("laneFolder").value.trim();
+  if (!p) return toast("Nothing in the folder box yet");
+  toClip(mkdirLine(p), "Command copied — paste it in Terminal");
+};
 function openLane(lane){
   laneCtx = lane;
   $("laneTitle").textContent = lane ? "Edit track" : "New track";
@@ -4139,6 +4360,7 @@ function openLane(lane){
   sel.value = lane ? boardOf(lane) : curBoard;
   tintPick = lane ? (lane.color||0) : 0;
   paintLaneTint();
+  $("laneFolder").value = lane ? (lane.folder||"") : "";
   statePick = lane ? laneState(lane) : "";
   paintLaneState();
   $("laneDelete").classList.toggle("hide", !lane);
@@ -4207,11 +4429,18 @@ $("laneDlg").addEventListener("close", ()=>{
   const name = $("laneName").value.trim();
   const board = $("laneBoard").value || curBoard;
   if (!name) return;
+  const folder = $("laneFolder").value.trim();
   if (laneCtx){
     const was = boardOf(laneCtx), id = laneCtx.id;
     const wasState = laneState(laneCtx);
-    patch("lanes", id, {name, board, color:tintPick, state:statePick});
-    if (wasState !== statePick){
+    /* Closing is a gate, not a setting: hold the state here and let the
+       gather dialog grant it. Everything else on the form saves as usual. */
+    const shutting = statePick === "closed" && wasState !== "closed";
+    patch("lanes", id, {name, board, color:tintPick, folder,
+                        state: shutting ? wasState : statePick});
+    if (folder && folder !== (laneCtx.folder||"")) setFolderBase(folder);
+    if (shutting) setTimeout(()=>gateShut(id, wasState), 60);
+    else if (wasState !== statePick){
       // put away out of sight, so say where it went and offer the way back
       const word = statePick==="sleep" ? "Put \u201c"+name+"\u201d to sleep"
                  : statePick==="closed" ? "Closed \u201c"+name+"\u201d"
@@ -4230,9 +4459,16 @@ $("laneDlg").addEventListener("close", ()=>{
                () => patch("lanes", id, {board:was}));
     }
   }
-  else save("lanes", uuid(), {name, order:lanes.length, board, color:tintPick,
-                              state:statePick, archived:false,
-                              created:Date.now()});
+  else {
+    /* A new track is the one moment the folder costs nothing to decide, so
+       the board asks straight away rather than hoping you remember. */
+    const id = uuid();
+    save("lanes", id, {name, order:lanes.length, board, color:tintPick,
+                       state:statePick, folder, archived:false,
+                       created:Date.now()});
+    if (folder) setFolderBase(folder);
+    else setTimeout(()=>askFolder(lanes.find(l=>l.id===id) || {id, name, folder:""}), 140);
+  }
 });
 
 /* ------------------------------------------------------------ the day
