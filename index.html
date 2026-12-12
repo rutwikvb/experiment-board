@@ -1452,7 +1452,9 @@
 <dialog id="priDlg"><form method="dialog" class="dlg">
   <h2>Primers</h2>
   <div class="sub">Everything in the boxes. Type straight into the table — it
-    saves as you go. Length, GC and Tm are worked out from the sequence. Click a
+    saves as you go. Length, GC and Tm are worked out from the sequence — the
+    Tm by nearest neighbour (Allawi &amp; SantaLucia 1997), at 0.5 &micro;M primer
+    and 50 mM salt. Click a
     row number for the whole row, a heading for the whole column, or drag across
     cells; shift-click takes in everything between. The small arrow beside a
     heading sorts by it. Whatever cell you are in reads out in full in the strip
@@ -5310,14 +5312,58 @@ function priGroups(){
 /* Lower case marks the overhang on a Gibson or a tail; it still anneals, so
  * everything that is a base counts. */
 const priBases = s => String(s || "").toUpperCase().replace(/[^ACGT]/g, "");
+/* The Tm comes out of nearest-neighbour thermodynamics, not the old
+ * 4°C-a-G rule of thumb: the unified parameters of Allawi & SantaLucia
+ * 1997 (Biochemistry 36:10581, PMID 9265640), which is the method behind the
+ * Thermo Scientific calculator. ΔH is cal/mol, ΔS cal/(mol·K).
+ *
+ *   Tm = ΔH / (ΔS + R·ln(C/4)) − 273.15
+ *
+ * Ten of the sixteen steps are listed; the other six are the same duplex read
+ * the other way round, so they are looked up by reverse complement. */
+const PRI_NN_DH = {AA:-7900, AT:-7200, TA:-7200, CA:-8500, GT:-8400,
+                   CT:-7800, GA:-8200, CG:-10600, GC:-9800, GG:-8000};
+const PRI_NN_DS = {AA:-22.2, AT:-20.4, TA:-21.3, CA:-22.7, GT:-22.4,
+                   CT:-21.0, GA:-22.2, CG:-27.2, GC:-24.4, GG:-19.9};
+/* Bench conditions the numbers assume. A different primer concentration or a
+ * different salt shifts every Tm in the table, so they live here, named. */
+const PRI_CONC = 0.5e-6;        // 0.5 µM primer
+const PRI_NA   = 0.05;          // 50 mM monovalent salt
+const PRI_R    = 1.9872;        // cal/(mol·K)
+const PRI_COMP = {A:"T", T:"A", G:"C", C:"G"};
+const priRevComp = s => s.split("").reverse().map(c => PRI_COMP[c]).join("");
+
+function priNNTm(b){
+  if (b.length < 2) return null;
+  let dh = 0, ds = 0;
+  for (let i = 0; i < b.length - 1; i++){
+    const step = b.slice(i, i+2);
+    const k = PRI_NN_DH[step] !== undefined ? step : priRevComp(step);
+    dh += PRI_NN_DH[k];
+    ds += PRI_NN_DS[k];
+  }
+  /* each end costs something to open, and an A·T end costs more than a G·C */
+  for (const end of [b[0], b[b.length-1]]){
+    if (end === "G" || end === "C"){ dh += 100;  ds += -2.8; }
+    else                           { dh += 2300; ds += 4.1;  }
+  }
+  /* a palindrome anneals to itself: no factor of four, and a symmetry term */
+  const self = b === priRevComp(b);
+  if (self) ds += -1.4;
+  /* salt, as the same paper has it */
+  ds += 0.368 * (b.length - 1) * Math.log(PRI_NA);
+  const conc = self ? PRI_CONC : PRI_CONC / 4;
+  const tm = dh / (ds + PRI_R * Math.log(conc)) - 273.15;
+  return isFinite(tm) ? tm : null;
+}
+
 function priStats(seq){
   const b = priBases(seq);
   if (!b) return null;
   const gc = (b.match(/[GC]/g) || []).length;
-  const at = b.length - gc;
-  const tm = b.length < 14 ? 2*at + 4*gc
-                           : 64.9 + 41*(gc - 16.4)/b.length;
-  return {n: b.length, gc: Math.round(100*gc/b.length), tm: Math.round(tm*10)/10};
+  const tm = priNNTm(b);
+  return {n: b.length, gc: Math.round(100*gc/b.length),
+          tm: tm === null ? null : Math.round(tm*10)/10};
 }
 /* The sheet the primers came from is the record; this brings it over once,
  * and leaves a marker so it never lands twice. */
@@ -5392,6 +5438,9 @@ const PRI_TABLE = [
 ];
 /* worked out from the sequence, never typed */
 const PRI_CALC = [["n", "nt"], ["gc", "GC%"], ["tm", "Tm"]];
+const PRI_TM_NOTE = "Tm by nearest neighbour \u2014 Allawi & SantaLucia 1997, "
+  + "the method the Thermo Scientific calculator uses.\n"
+  + "Assumes 0.5 \u00b5M primer and 50 mM monovalent salt.";
 let priSort = "", priDesc = false;
 
 /* A repaint while the cursor is in a cell would take that cell away
@@ -5406,8 +5455,8 @@ function priCmp(a, b){
   let x, y;
   if (PRI_CALC.some(c => c[0] === priSort)){
     const sa = priStats(a.seq), sb = priStats(b.seq);
-    x = sa ? sa[priSort] : -Infinity;
-    y = sb ? sb[priSort] : -Infinity;
+    x = sa && sa[priSort] != null ? sa[priSort] : -Infinity;
+    y = sb && sb[priSort] != null ? sb[priSort] : -Infinity;
   } else {
     x = String(a[priSort] || "").toLowerCase();
     y = String(b[priSort] || "").toLowerCase();
@@ -5451,6 +5500,8 @@ function priTable(shown){
   };
   PRI_TABLE.forEach((c, i) => head(c[0], c[1], i));
   PRI_CALC.forEach((c, i) => head(c[0], c[1], PRI_TABLE.length + i));
+  const tmTh = hr.querySelector('th[data-c="' + (PRI_TABLE.length + 2) + '"]');
+  if (tmTh) tmTh.title = PRI_TM_NOTE;
   hr.append(document.createElement("th"));
   const thead = document.createElement("thead");
   thead.append(hr);
@@ -5892,7 +5943,8 @@ const PRI_FIELDS = ["name","gene","seq","note","allele","box","wt","mut","renz",
 function priShowStats(){
   const s = priStats($("pf_seq").value);
   $("priStats").textContent = s
-    ? s.n + " nt · " + s.gc + "% GC · Tm ≈ " + s.tm + "°C" : "";
+    ? s.n + " nt · " + s.gc + "% GC"
+      + (s.tm == null ? "" : " · Tm ≈ " + s.tm + "°C") : "";
 }
 function openPrimer(p){
   priCtx = p || null;
