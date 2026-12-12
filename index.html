@@ -16,7 +16,7 @@
     --f1:#e5484d; --f2:#e08c18; --f3:#9b6ef3; --f4:#3b82f6; --f5:#30a46c;
     --hot:#ffd400; --hot-wash:rgba(255,212,0,.42); --hot-ink:#a87c00;
     --clk:#2d6fb8; --clk-wash:rgba(45,111,184,.15); --clk-ink:#215991;
-    --clk-col:rgba(45,111,184,.17); --clk-on:#fff;
+    --clk-on:#fff;
     --go:#00bcb0; --go-wash:rgba(0,188,176,.20); --go-ink:#fff;
     --crit:#e2bd6d; --crit-line:#5a4414; --crit-mad:#e0975c;
     --go-deep:#007f77;
@@ -28,7 +28,7 @@
       --warm:#d9a85c; --stale:#e08a53;
       --hot:#ffd84d; --hot-wash:rgba(255,216,77,.20); --hot-ink:#ffd84d;
     --clk:#6fa8e8; --clk-wash:rgba(111,168,232,.22); --clk-ink:#8fc0f2;
-    --clk-col:rgba(111,168,232,.20); --clk-on:#10233a;
+    --clk-on:#10233a;
       --go:#24e6cf; --go-wash:rgba(36,230,207,.22); --go-ink:#06201d;
       --crit:#c9a558; --crit-line:#241a08; --crit-mad:#cf8544;
       --go-deep:#24e6cf;
@@ -40,7 +40,7 @@
     --warm:#d9a85c; --stale:#e08a53;
     --hot:#ffd84d; --hot-wash:rgba(255,216,77,.20); --hot-ink:#ffd84d;
     --clk:#6fa8e8; --clk-wash:rgba(111,168,232,.22); --clk-ink:#8fc0f2;
-    --clk-col:rgba(111,168,232,.20); --clk-on:#10233a;
+    --clk-on:#10233a;
     --go:#24e6cf; --go-wash:rgba(36,230,207,.22); --go-ink:#06201d;
     --crit:#c9a558; --crit-line:#241a08; --crit-mad:#cf8544;
     --go-deep:#24e6cf;
@@ -131,12 +131,12 @@
   .hd.today b{color:var(--accent)}
   /* A day holding something that must start at a set time is marked in the
      header, so the week is read at a glance before you plan it. */
-  .hd.clk{background:var(--clk);color:var(--clk-on)}
-  .hd.clk b{color:var(--clk-on)}
-  .hd.clk .planb,.hd.clk:hover .planb,.hrow:hover .hd.clk .planb{color:var(--clk-on);
-    opacity:.9}
+  /* Only the number, so the green that says "today" and the green of a
+     picked range still read as themselves. */
+  .hd.clk b{background:var(--clk);color:var(--clk-on);border-radius:6px;
+    width:fit-content;margin:0 auto;padding:1px 5px}
   .hd .clkm{position:absolute;top:1px;left:2px;font-size:9px;line-height:1;
-    color:var(--clk-on);cursor:help}
+    color:var(--clk);cursor:help}
 
   .row{display:flex;border-top:1px solid var(--line)}
   .row:first-child{border-top:0}
@@ -207,13 +207,6 @@
     min-height:36px}
   .cell.wk{background:var(--sunk)}
   .cell.today{box-shadow:inset 0 0 0 1px var(--accent)}
-  /* The whole column, not a hairline: a day with fixed times on it should be
-     seen from across the board without looking for it. */
-  .cell.clkcol{background-color:var(--clk-col)}
-  .cell.clkcol.wk{background:var(--clk-col)}
-  .cell.clkcell{box-shadow:inset 3px 0 0 var(--clk)}
-  .cell.clkcell.today{box-shadow:inset 3px 0 0 var(--clk),
-    inset 0 0 0 1px var(--accent)}
   .cell:hover{background:var(--accent-soft)}
   .cell.sel{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
   .cell.sel.today{box-shadow:inset 0 0 0 2px var(--accent)}
@@ -2426,7 +2419,6 @@ function stat(n, label, alert, id){
    and it takes the same clicks, drags and pastes as any track. */
 const NOLANE = {id:"", name:"No track"};
 function looseRow(days){
-  const looseFixed = sharpByDay();
   const row = document.createElement("div");
   row.className = "row nolane";
   row.dataset.lane = "";
@@ -2459,8 +2451,6 @@ function looseRow(days){
       more.className="more"; more.textContent = "+"+(here.length-3);
       cell.append(more);
     }
-    if (looseFixed.has(d)) cell.classList.add("clkcol");
-    if (here.some(isSharp)) cell.classList.add("clkcell");
     cell.dataset.lane = "";
     cell.dataset.date = d;
     cell.onmousedown = ev => {
@@ -2618,8 +2608,6 @@ function paintGrid(){
         more.className="more"; more.textContent = "+"+(here.length-3);
         cell.append(more);
       }
-      if (fixedBy.has(d)) cell.classList.add("clkcol");
-      if (here.some(isSharp)) cell.classList.add("clkcell");
       cell.dataset.lane = l.id;
       cell.dataset.date = d;
       cell.onmousedown = ev => {
@@ -2995,8 +2983,8 @@ function addEntry(text, laneId, date, extra){
 
 /* Some work will not wait: the 9 am feed, the timepoint four hours in. Give
    a task an hour — by laying the day out from the header, or by clicking the
-   time on the task itself — and the whole of that day's column lights up on
-   the board, so the week's fixed points are seen well before they arrive. */
+   time on the task itself — and that day's number is badged on the board,
+   so the week's fixed points are seen well before they arrive. */
 const isSharp = e => !!e.time && !e.done;
 const sharpAt = e => e.time || "09:00";
 const daySharp = date => dayTasks(date).some(isSharp);
