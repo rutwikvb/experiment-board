@@ -227,6 +227,21 @@
   .box h3{font-size:11.5px;margin:0 0 7px;text-transform:uppercase;
     letter-spacing:.06em;color:var(--muted);display:flex;align-items:center;gap:7px}
   .box h3 .c{margin-left:auto;color:var(--faint);font-size:11px;letter-spacing:0}
+  .wknote{width:100%;min-height:104px;resize:vertical;padding:8px 9px;
+    border:1px solid var(--line);border-radius:8px;background:var(--sunk);
+    color:var(--ink);font:inherit;font-size:12.5px;line-height:1.5}
+  .wknote:focus{outline:2px solid var(--accent);outline-offset:-1px}
+  .wklist{max-height:52vh;overflow:auto;margin-top:10px;display:flex;
+    flex-direction:column;gap:12px}
+  .wkpage h4{margin:0 0 5px;font-size:12px;display:flex;align-items:baseline;
+    gap:8px}
+  .wkpage h4 .k{color:var(--faint);font-weight:400;font-size:11px}
+  .wkpage h4 .now{color:var(--accent);font-weight:600;font-size:11px}
+  .wkpage textarea{width:100%;min-height:76px;resize:vertical;padding:8px 9px;
+    border:1px solid var(--line);border-radius:8px;background:var(--sunk);
+    color:var(--ink);font:inherit;font-size:12.5px;line-height:1.5}
+  .wkpage textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
+  .wkpage.hit h4 .k{color:var(--accent)}
   ul{margin:0;padding:0;list-style:none}
   .t{display:flex;gap:7px;padding:5px 0;align-items:flex-start;position:relative}
   /* The buttons used to sit in the flow and hold their width even while
@@ -1087,6 +1102,22 @@
           </div>
         </div>
 
+        <div class="box" id="weekBox">
+          <h3><span id="weekTitle">This week</span>
+            <span class="c" id="weekWhen"></span></h3>
+          <textarea id="weekText" class="wknote" spellcheck="true"
+            placeholder="Plans, ideas, what to try next, what this week was really about…"></textarea>
+          <div class="add">
+            <button class="btn" id="weekBack" style="flex:0 0 30px"
+                    title="The week before">‹</button>
+            <button class="btn" id="weekNow" style="flex:1">This week</button>
+            <button class="btn" id="weekFwd" style="flex:0 0 30px"
+                    title="The week after">›</button>
+            <button class="btn" id="weekAll" style="flex:0 0 66px"
+                    title="Every week you have written">All…</button>
+          </div>
+        </div>
+
         <div class="box" id="supBox">
           <h3>To order &amp; sort out <span class="c" id="supCount"></span></h3>
           <ul id="supList"></ul>
@@ -1303,6 +1334,23 @@
   <div class="foot">
     <span class="sub" style="margin:0;align-self:center">Drag a block to move
       it, its lower edge to make it longer.</span>
+    <span class="spacer"></span>
+    <button class="btn pri" value="close">Done</button>
+  </div>
+</form></dialog>
+
+<!-- every week written down, newest first -->
+<dialog id="wkDlg"><form method="dialog" class="dlg">
+  <h2>Weekly thoughts</h2>
+  <div class="sub">One page a week. Everything you have written is here, newest
+    first — edit any of it in place, or take the lot out as text.</div>
+  <div class="papbar">
+    <input id="wkSearch" placeholder="Search every week…">
+    <button class="btn sm" id="wkCopy" type="button">Copy all</button>
+  </div>
+  <div id="wkList" class="wklist"></div>
+  <div class="foot">
+    <span class="sub" id="wkCount" style="margin:0;align-self:center"></span>
     <span class="spacer"></span>
     <button class="btn pri" value="close">Done</button>
   </div>
@@ -1593,7 +1641,7 @@
 /* ---------------------------------------------------------------- state */
 const WARM = 3, STALE = 8;
 let db = null, uid = null;
-let groups = [];
+let groups = [], notes = [];
 let lanes = [], entries = [], templates = [], boards = [], supplies = [],
     papers = [], primers = [], tools = [];
 let curBoard = null;        // id of the project tab in view
@@ -1642,6 +1690,34 @@ const isWeekend = s => [0,6].includes(fromIso(s).getDay());
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
   : "x"+Date.now()+Math.random().toString(16).slice(2));
 
+/* ------------------------------------------------- a page a week
+ * The board is all days and tasks; none of it holds a thought that spans a
+ * week. This does: one page per week, filed under its ISO week, written in
+ * the margin of the board and gathered in one window when you want to read
+ * back over a month of them. */
+function weekMonday(d){
+  const n = (fromIso(d).getDay() + 6) % 7;        // Monday = 0
+  return addDays(d, -n);
+}
+function weekKey(d){
+  const mon = fromIso(weekMonday(d));
+  const thu = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 3, 12);
+  const jan1 = new Date(thu.getFullYear(), 0, 1, 12);
+  /* days first, so an hour lost to daylight saving cannot shift the week */
+  const days = Math.round((thu - jan1) / 86400000);
+  const n = Math.floor(days / 7) + 1;
+  return thu.getFullYear() + "-W" + String(n).padStart(2, "0");
+}
+function weekLabel(d){
+  const a = weekMonday(d);
+  return short(a) + " \u2013 " + short(addDays(a, 6));
+}
+/* The Monday a key belongs to, for sorting and for a label without a date. */
+function weekOfKey(k){
+  const n = notes.find(x => x.id === k);
+  return n && n.monday ? n.monday : k;
+}
+
 function laneById(id){ return lanes.find(l=>l.id===id) || null; }
 function laneName(id){ const l=laneById(id); return l ? l.name : ""; }
 
@@ -1675,7 +1751,7 @@ function laneStatus(id){
    or using another browser means starting over. */
 const KEY = "experiment-board-v1";
 let bank = {boards:{}, lanes:{}, entries:{}, templates:{}, supplies:{},
-            papers:{}, primers:{}, tools:{}, groups:{}};
+            papers:{}, primers:{}, tools:{}, groups:{}, notes:{}};
 
 function load(){
   let raw = null;
@@ -1683,7 +1759,7 @@ function load(){
   if (raw){
     try {
       const parsed = JSON.parse(raw);
-      for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools","groups"])
+      for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools","groups","notes"])
         bank[c] = parsed[c] || {};
     } catch(e){ console.error("Saved data could not be read", e); }
   }
@@ -1719,6 +1795,7 @@ function refresh(){
   primers = list("primers");
   tools = list("tools");
   groups = list("groups");
+  notes = list("notes");
   ready = {boards:true, lanes:true, entries:true};
   paint();
   fillTemplateList();
@@ -1727,6 +1804,7 @@ function refresh(){
   if ($("priDlg") && $("priDlg").open && !priBusy()) paintPrimers();
   if ($("tlDlg") && $("tlDlg").open) paintTools();
   if ($("grpDlg") && $("grpDlg").open) paintGroups();
+  paintWeek();
 }
 
 async function boot(){ load(); await restoreFileLink(); }
@@ -1839,7 +1917,7 @@ async function reconnectFile(){
   const text = await (await fileHandle.getFile()).text();
   try {
     const parsed = JSON.parse(text);
-    for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools","groups"])
+    for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools","groups","notes"])
       bank[c] = parsed[c] || {};
     persist(); refresh();
   } catch(e){}
@@ -1858,7 +1936,7 @@ async function restoreFileLink(){
   if (state === "granted"){
     try {
       const parsed = JSON.parse(await (await h.getFile()).text());
-      for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools","groups"])
+      for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools","groups","notes"])
         bank[c] = parsed[c] || {};
       persist(); refresh();
     } catch(e){}
@@ -2107,7 +2185,7 @@ async function importAll(file){
     "Replace");
   if (!ok) return;
   const before = JSON.parse(JSON.stringify(bank));
-  for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools","groups"]) bank[c] = parsed[c] || {};
+  for (const c of ["boards","lanes","entries","templates","supplies","papers","primers","tools","groups","notes"]) bank[c] = parsed[c] || {};
   persist(); refresh();
   pushUndo("Restored a backup", async () => { bank = before; persist(); refresh(); });
 }
@@ -6688,6 +6766,149 @@ $("quickAdd").onclick = () => {
 $("quickText").addEventListener("keydown", e=>{
   if (e.key==="Enter"){ e.preventDefault(); $("quickAdd").click(); }
 });
+/* ------------------------------------------------------ the week's page */
+/* Written in the margin of the board, gathered in one window. The box always
+ * shows one week; the arrows walk back through them, and "All" lays every
+ * week you have written end to end, newest first, still editable. */
+let wkAt = null, wkHold = null, wkQuery = "", wkShown = null;
+const weekNoteOf = k => notes.find(n => n.id === k) || null;
+const wkBusy = () => {
+  const b = $("wkList");
+  return !!(b && b.contains(document.activeElement));
+};
+/* An empty page is no page: it goes rather than sitting there as a blank. */
+function weekWrite(key, monday, text){
+  const v = String(text || "");
+  if (!v.trim()){
+    if (weekNoteOf(key)) remove("notes", key);
+    return;
+  }
+  save("notes", key, {week:key, monday, text:v, updated:Date.now()});
+}
+
+function paintWeek(){
+  if (!$("weekBox")) return;
+  if (!wkAt) wkAt = todayIso();
+  const key = weekKey(wkAt), now = weekKey(todayIso());
+  const n = weekNoteOf(key);
+  $("weekTitle").textContent = key === now ? "This week"
+    : weekMonday(wkAt) > weekMonday(todayIso()) ? "A week ahead" : "An earlier week";
+  $("weekWhen").textContent = weekLabel(wkAt) + (key === now ? "" : " \u00b7 " + key);
+  /* Reload the box whenever the week under it changes \u2014 only a repaint of
+   * the same week leaves what is being typed alone. Without this, stepping
+   * weeks while the box has focus could carry one week's text into the next
+   * and wipe it. */
+  const ta = $("weekText");
+  if (wkShown !== key || document.activeElement !== ta)
+    ta.value = n ? (n.text || "") : "";
+  wkShown = key;
+  $("weekNow").disabled = key === now;
+  $("weekNow").textContent = key === now ? "This week" : "Back to this week";
+  const written = notes.filter(x => (x.text || "").trim()).length;
+  $("weekAll").textContent = written ? "All " + written : "All\u2026";
+}
+
+function weekCommit(){
+  clearTimeout(wkHold);
+  const d = wkAt || todayIso();
+  weekWrite(weekKey(d), weekMonday(d), $("weekText").value);
+}
+function weekStep(n){
+  weekCommit();
+  wkAt = addDays(wkAt || todayIso(), 7 * n);
+  paintWeek();
+  $("weekText").focus();
+}
+$("weekBack").onclick = () => weekStep(-1);
+$("weekFwd").onclick  = () => weekStep(1);
+$("weekNow").onclick  = () => {
+  weekCommit();
+  wkAt = todayIso();
+  paintWeek();
+  $("weekText").focus();
+};
+$("weekText").addEventListener("input", () => {
+  const d = wkAt || todayIso();
+  const key = weekKey(d), mon = weekMonday(d), v = $("weekText").value;
+  clearTimeout(wkHold);
+  wkHold = setTimeout(() => weekWrite(key, mon, v), 600);
+});
+$("weekText").addEventListener("blur", weekCommit);
+$("weekAll").onclick = () => {
+  weekCommit();
+  wkQuery = ""; $("wkSearch").value = "";
+  paintWeeks();
+  $("wkDlg").showModal();
+};
+
+function weekPages(){
+  return notes.filter(n => (n.text || "").trim()).slice()
+    .sort((a,b) => String(b.monday || b.id).localeCompare(String(a.monday || a.id)));
+}
+function paintWeeks(){
+  const box = $("wkList");
+  if (!box) return;
+  box.textContent = "";
+  const q = wkQuery.trim().toLowerCase();
+  const all = weekPages();
+  const shown = q ? all.filter(n => (n.text || "").toLowerCase().includes(q)
+                                 || String(n.id).toLowerCase().includes(q))
+                  : all;
+  $("wkCount").textContent = !all.length ? ""
+    : shown.length === all.length ? all.length + (all.length === 1 ? " week" : " weeks")
+    : shown.length + " of " + all.length;
+  if (!shown.length){
+    const p = document.createElement("div");
+    p.className = "sub";
+    p.textContent = all.length ? "No week says that."
+      : "Nothing yet \u2014 write in the box beside the board and it lands here.";
+    box.append(p);
+    return;
+  }
+  const now = weekKey(todayIso());
+  shown.forEach(n => {
+    const d = document.createElement("div");
+    d.className = "wkpage" + (q ? " hit" : "");
+    const h = document.createElement("h4");
+    const when = document.createElement("span");
+    when.textContent = n.monday ? weekLabel(n.monday) : n.id;
+    const k = document.createElement("span");
+    k.className = "k"; k.textContent = n.id;
+    h.append(when, k);
+    if (n.id === now){
+      const c = document.createElement("span");
+      c.className = "now"; c.textContent = "this week";
+      h.append(c);
+    }
+    const ta = document.createElement("textarea");
+    ta.value = n.text || "";
+    let hold = null;
+    const put = () => { clearTimeout(hold); weekWrite(n.id, n.monday || n.id, ta.value); };
+    ta.addEventListener("input", () => {
+      clearTimeout(hold);
+      hold = setTimeout(put, 600);
+    });
+    ta.addEventListener("blur", put);
+    d.append(h, ta);
+    box.append(d);
+  });
+}
+$("wkSearch").addEventListener("input", () => {
+  wkQuery = $("wkSearch").value;
+  paintWeeks();
+});
+$("wkCopy").onclick = async () => {
+  const pages = weekPages();
+  if (!pages.length){ alertish("Nothing written yet."); return; }
+  const txt = pages.map(n => (n.monday ? weekLabel(n.monday) : n.id)
+    + "  (" + n.id + ")\n" + (n.text || "").trim()).join("\n\n");
+  try {
+    await navigator.clipboard.writeText(txt);
+    toast(pages.length + (pages.length === 1 ? " week copied." : " weeks copied."));
+  } catch(e){ alertish("Clipboard blocked."); }
+};
+$("wkDlg").addEventListener("close", () => { wkQuery = ""; paintWeek(); });
+
 $("carryAll").onclick = async () => {
   const t = todayIso();
   const moved = entries.filter(e=>!e.done && e.date<t && onBoard(e))
