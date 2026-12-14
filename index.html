@@ -1147,6 +1147,7 @@
 
 <div class="selbar" id="selBar">
   <span class="m" id="selMsg"></span>
+  <button type="button" id="selProto">Convert to protocol</button>
   <button type="button" id="selCopy">Copy</button>
   <button type="button" id="selCut">Cut</button>
   <button type="button" id="selDel" class="warn">Delete</button>
@@ -3154,7 +3155,7 @@ function paintSelBar(){
     $("selMsg").textContent = "Click any day to paste "+clip.length
       +" task"+(clip.length===1?"":"s")
       +(clipSpan()>1 ? " over "+clipSpan()+" days" : "");
-    ["selCopy","selCut","selDel"].forEach(id=>$(id).classList.add("hide"));
+    ["selProto","selCopy","selCut","selDel"].forEach(id=>$(id).classList.add("hide"));
     $("selClear").textContent = "Cancel";
     bar.classList.add("on");
     return;
@@ -3165,10 +3166,44 @@ function paintSelBar(){
   const days = dayDiff(r.from, r.to) + 1;
   $("selMsg").textContent = items.length+" task"+(items.length===1?"":"s")
     +" in "+days+" day"+(days===1?"":"s");
-  ["selCopy","selCut","selDel"].forEach(id=>$(id).classList.remove("hide"));
+  ["selProto","selCopy","selCut","selDel"].forEach(id=>$(id).classList.remove("hide"));
   $("selClear").textContent = "Done";
   bar.classList.add("on");
 }
+
+/* Work is usually written down before it is a protocol: a run of days typed
+ * onto a track as it happened. This reads those days back the other way \u2014 the
+ * first day picked becomes day 1, and every task keeps the day it sits on, so
+ * a three-day run stays a three-day protocol. Only the text travels; notes,
+ * ticks and times belong to the run that happened, not to the method. */
+async function selToProtocol(){
+  const r = selRange(), items = selEntries();
+  if (!r || !items.length){ alertish("Pick some days on a track first."); return; }
+  const days = dayDiff(r.from, r.to) + 1;
+  const steps = items.map(e => ({day: dayDiff(r.from, e.date) + 1,
+                                 text: String(e.text || "").trim()}))
+                     .filter(s => s.text);
+  if (!steps.length){ alertish("Nothing with any text in it."); return; }
+  const suggested = (laneName(r.lane) || "Protocol").slice(0, 60);
+  const name = await askText(
+    "Save these days as a protocol",
+    steps.length + (steps.length === 1 ? " step over " : " steps over ") + days
+      + (days === 1 ? " day" : " days")
+      + ", counted from " + short(r.from) + " as day 1. Only what each task says "
+      + "is kept \u2014 notes, ticks and times stay on the board.",
+    suggested);
+  if (!name) return;
+  const id = uuid();
+  const clash = templates.some(t => t.name.toLowerCase() === name.toLowerCase());
+  await save("templates", id, {name, steps, updated: Date.now()});
+  clearSel();
+  fillTemplateList();
+  pushUndo("Made the protocol \u201c" + name + "\u201d from " + steps.length
+           + (steps.length === 1 ? " step" : " steps")
+           + (clash ? " \u2014 another protocol has that name too" : ""),
+           () => remove("templates", id));
+}
+$("selProto").onclick = selToProtocol;
 
 function clearSel(){
   gsel = null; pasting = false;
