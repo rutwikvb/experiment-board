@@ -268,6 +268,8 @@
   .t:hover .x{opacity:1}
   .t .acts .x{opacity:1}
   .t .x:hover{color:var(--stale)}
+  .t .acts .x.tt{color:var(--accent);font-weight:600}
+  .t .acts .x.tt:hover{color:var(--accent);background:var(--sunk);border-radius:5px}
 
   .t .body{flex:1;min-width:0}
   .t .note{font-size:11px;color:var(--muted);white-space:pre-wrap;
@@ -2862,6 +2864,21 @@ function taskLi(e, opts){
 
   const acts = document.createElement("div");
   acts.className = "acts";
+  /* In the unfinished pile: send just this one to today, leaving the rest
+     where they are ("Move all to today" below the list does the lot). */
+  if (opts.toToday){
+    const tt = document.createElement("button");
+    tt.className = "x tt"; tt.type = "button"; tt.textContent = "\u2192";
+    tt.title = "Move this one to today";
+    tt.onclick = async ev => {
+      ev.stopPropagation();
+      const was = e.date;
+      await patch("entries", e.id, {date: todayIso(), updated: Date.now()});
+      pushUndo("Moved \u201C"+e.text.slice(0,32)+(e.text.length>32?"\u2026":"")+"\u201D to today",
+               () => patch("entries", e.id, {date: was, updated: Date.now()}));
+    };
+    acts.append(tt);
+  }
   acts.append(rb, hb, nb, cut, dup, x);
   li.append(cb, body, acts);
   return li;
@@ -2932,7 +2949,7 @@ function paintCarry(){
   $("carryCount").textContent = old.length ? old.length+" open" : "";
   critSet("carry", old.length);
   const list = $("carryList"); list.textContent="";
-  old.slice(0,14).forEach(e=>list.append(taskLi(e,{lane:true, when:true})));
+  old.slice(0,14).forEach(e=>list.append(taskLi(e,{lane:true, when:true, toToday:true})));
 }
 
 function paintStalled(){
@@ -6939,7 +6956,8 @@ $("wkDlg").addEventListener("close", () => { wkQuery = ""; });
 
 $("carryAll").onclick = async () => {
   const t = todayIso();
-  const moved = entries.filter(e=>!e.done && e.date<t && onBoard(e))
+  const moved = entries.filter(e=>!e.done && e.date<t && onBoard(e)
+                               && !laneDone(e.lane) && !laneShut(e.lane))
     .map(e=>({id:e.id, was:e.date}));
   if (!moved.length) return;
   await Promise.all(moved.map(m=>patch("entries", m.id, {date:t, updated:Date.now()})));
